@@ -8,7 +8,7 @@ function InstructorButton({ onClick }) {
   );
 }
 export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
-  const [support, H] = useState(false);
+  const [difficulty, setDifficulty] = useState("standard");
   const t = (en, hi, h) => (lang === "hi" ? hi : lang === "hinglish" ? h : en);
   return (
     <main className="welcome-shell">
@@ -62,18 +62,19 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
             <label>
               Practice difficulty{" "}
               <select
-                value={support ? "guided" : "standard"}
-                onChange={(e) => H(e.target.value === "guided")}
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
               >
                 <option value="guided">Foundation</option>
                 <option value="standard">Mixed</option>
+                <option value="hard">Hard</option>
               </select>
             </label>
             <button
               onClick={() =>
                 onStart({
                   mode: "Practice",
-                  support,
+                  difficulty,
                   seed: Math.floor(Math.random() * 1000000),
                 })
               }

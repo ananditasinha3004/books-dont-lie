@@ -1907,32 +1907,96 @@ summary {
   --rule: #4f665c;
   color: #edf5ef;
 }
+/* Theme surfaces preserve the layout and emphasis of the light theme. */
+.dark
+  :is(.welcome-shell, .assessment-shell, .completion, .app-shell, .workspace) {
+  background: #101916;
+  color: #ecf5ef;
+}
 .dark
   :is(
-    main,
-    section,
-    aside,
-    article,
-    header,
-    dialog,
-    fieldset,
-    div,
-    details,
-    footer,
-    nav,
-    blockquote,
-    label,
-    p,
-    table,
-    td,
-    th
+    .welcome-card,
+    .assessment-card,
+    .completion-card,
+    .room,
+    .event-panel,
+    .books-panel,
+    .journal-builder,
+    .guide,
+    .previous-event,
+    .audit-card,
+    .decision-wrap,
+    .worksheet,
+    .answer-key,
+    .modal-backdrop,
+    .instructor-modal
   ) {
-  background-color: #15231f;
-  color: #e5eee9;
-  border-color: #526a5f;
+  background: #172720;
+  color: #ecf5ef;
+  border-color: #466a58;
 }
-.dark :is(span, small, strong, b, em, h1, h2, h3, summary, legend) {
-  color: #d2eddf;
+.dark
+  :is(
+    .journal-head,
+    .journal-row,
+    .statement-line,
+    .statement-total,
+    .t-account,
+    .proposal-lines,
+    .prediction,
+    .book-tabs,
+    .completion-metrics,
+    .final-insight,
+    .mistake-summary,
+    .hint-balance,
+    .single-event-note,
+    .task-label,
+    .obligation-strip,
+    .decision-choices,
+    .decision-feedback,
+    .audit-verdict,
+    .help-row,
+    .report-actions,
+    .skills,
+    .assist
+  ) {
+  background: #20372b;
+  color: #ecf5ef;
+  border-color: #557362;
+}
+.dark
+  :is(
+    p,
+    span,
+    small,
+    strong,
+    b,
+    em,
+    h1,
+    h2,
+    h3,
+    summary,
+    legend,
+    label,
+    th,
+    td
+  ) {
+  color: #e2f0e7;
+}
+.dark .equation-values :is(small, strong, b),
+.dark .equation-label,
+.dark .balance-status {
+  color: #ecfff3;
+}
+.dark .welcome-nav,
+.dark .topbar,
+.dark .room,
+.dark .journal-row,
+.dark .guide details {
+  border-color: #557362;
+}
+.dark .welcome-shell::after {
+  display: none;
 }
 .dark :is(button, select, input, textarea, .side-toggle label) {
   background: #233e34;
@@ -1967,7 +2031,6 @@ summary {
 .dark .term [role="tooltip"] {
   color: white;
 }
-.dark .welcome-card,
 .dark .tools,
 .dark .equation-bar {
   background: #102e24;
@@ -2035,4 +2098,81 @@ summary {
   .tools {
     display: none;
   }
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--forest);
+  border-radius: 6px;
+  padding: 8px 11px;
+  margin: 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.previous-event {
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.previous-event p {
+  line-height: 1.5;
+}
+
+.dark .primary-btn,
+.dark .check-btn,
+.dark .side-toggle label.active,
+.dark .book-tabs button.active {
+  background: #377855;
+  color: #fff;
+  border-color: #7dbc94;
+}
+.dark .delta {
+  background: #174733;
+  color: #b7f1c9;
+}
+.dark .diff {
+  background: #6a471d;
+  color: #ffe1a3;
+}
+.dark .tool [role="tooltip"],
+.dark .term [role="tooltip"] {
+  background: #234f3a;
+  color: #fff;
+}
+[hidden] {
+  display: none !important;
+}
+.dark .starting-hints {
+  background: #203e30;
+  border-color: #7dbc94;
+  color: #ecf5ef;
+}
+.dark .starting-hints :is(small, strong, span) {
+  color: #ecf5ef;
+}
+.dark .welcome-card {
+  box-shadow: 10px 10px 0 #315a40;
+}
+.dark .welcome-copy h1 em,
+.dark .completion h1 em {
+  color: #a8d7b7;
+}
+.dark .welcome-card .card-topline,
+.dark .welcome-card .lesson-stack > div > span {
+  color: #b9e8cb;
+}
+.dark .assessment-card {
+  box-shadow: 10px 10px 0 #315a40;
+}
+.dark .tools details p {
+  background: #203e30;
+  color: #ecf5ef;
+}
+.dark .page-back {
+  background: #234131;
+  color: #ecf5ef;
+  border-color: #91bda1;
 }

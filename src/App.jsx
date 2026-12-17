@@ -59,15 +59,14 @@ export default function App() {
       return null;
     }
   }
-  const [lang, L] = useState(() => pref("lang") || "en"),
-    [dark, D] = useState(() => pref("theme") === "dark");
+  const lang = "en";
+  const [dark, D] = useState(() => pref("theme") === "dark");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     try {
       localStorage.setItem("theme", dark ? "dark" : "light");
-      localStorage.setItem("lang", lang);
     } catch {}
-  }, [dark, lang]);
+  }, [dark]);
   useEffect(() => {
     function key(e) {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
@@ -89,15 +88,6 @@ export default function App() {
   return (
     <>
       <nav className="tools">
-        <select
-          aria-label="Lesson language"
-          value={lang}
-          onChange={(e) => L(e.target.value)}
-        >
-          <option value="en">English</option>
-          <option value="hi">हिन्दी</option>
-          <option value="hinglish">Hinglish</option>
-        </select>
         <button className="theme" onClick={() => D(!dark)}>
           {dark ? "☀ Light" : "☾ Dark"}
         </button>
@@ -140,10 +130,15 @@ function Session({ lang }) {
   const scenario = useMemo(
     () =>
       lesson(
-        makeCase(config.seed, null, config.support ? "guided" : "standard"),
+        makeCase(
+          config.seed,
+          null,
+          config.difficulty ||
+            (config.support ? "guided" : config.hard ? "hard" : "standard"),
+        ),
         lang,
       ),
-    [config.seed, config.support, lang],
+    [config.seed, config.support, config.hard, config.difficulty],
   );
   const t = (en, hi, h) => (lang === "hi" ? hi : lang === "hinglish" ? h : en);
   const { events, accounts, assessments } = scenario;
@@ -151,6 +146,7 @@ function Session({ lang }) {
     [warning, warn] = useState("");
   const [since, startClock] = useState(Date.now);
   const [phase, setPhase] = useState("welcome");
+  const [reviewIndex, setReviewIndex] = useState(null);
   const [sandbox, openSandbox] = useState(false),
     [shown, show] = useState(false),
     [previous, remember] = useState(null);
@@ -275,6 +271,7 @@ function Session({ lang }) {
     if (!c) return setRoom("student");
     if (saved && !confirm("Replace your unfinished attempt?")) return;
     configure(c);
+    setReviewIndex(null);
     setRoom(null);
     setStart(new Date().toISOString());
     setPhase("pretest");
@@ -309,6 +306,9 @@ function Session({ lang }) {
   if (phase === "pretest")
     return (
       <>
+        <button className="page-back" onClick={() => setPhase("welcome")}>
+          ← Back to home
+        </button>
         <Assessment
           lang={lang}
           assessments={assessments}
@@ -327,6 +327,9 @@ function Session({ lang }) {
   if (phase === "posttest")
     return (
       <>
+        <button className="page-back" onClick={() => setPhase("simulation")}>
+          ← Back to last event
+        </button>
         <Assessment
           lang={lang}
           assessments={assessments}
@@ -345,6 +348,9 @@ function Session({ lang }) {
   if (phase === "completion")
     return (
       <>
+        <button className="page-back" onClick={() => setPhase("posttest")}>
+          ← Back to post-test
+        </button>
         <Completion
           {...{ scenario, config, postAnswers }}
           statements={statements}
@@ -497,6 +503,21 @@ function Session({ lang }) {
       <div className="app-shell">
         <header className="topbar">
           <div className="brand">
+            <button
+              className="page-back"
+              onClick={() =>
+                reviewIndex !== null
+                  ? setReviewIndex(reviewIndex > 0 ? reviewIndex - 1 : null)
+                  : eventIndex > 0
+                    ? setReviewIndex(eventIndex - 1)
+                    : setPhase("pretest")
+              }
+            >
+              ←{" "}
+              {reviewIndex !== null || eventIndex > 0
+                ? "Previous event"
+                : "Back to pre-test"}
+            </button>
             <MiniMark />
             <span>BOOKS DON’T LIE</span>
           </div>
@@ -567,154 +588,190 @@ function Session({ lang }) {
         <EquationBar before={before} statements={statements} />
         <main className="workspace">
           <section className="event-panel">
-            <div className="event-meta">
-              <span>
-                EVENT {eventIndex + 1} OF {events.length}
-              </span>
-              <span>BUSINESS DAY {event.day}</span>
-              <span>{event.tag.toUpperCase()}</span>
-            </div>
-            <h1>{event.title}</h1>
-            <p className="event-story">
-              <span lang={lang === "hi" ? "hi" : "en"}>
-                {event[lang] || event.story}
-              </span>
-            </p>
-            {warning && <p role="alert">{warning}</p>}
-            <Guide
-              key={event.id}
-              {...{
-                scenario,
-                ledger,
-                eventIndex,
-                eventLog,
-                statements,
-                config,
-              }}
-            />
-            {event.solution && (
-              <div className="single-event-note">
-                <b>One event at a time.</b>
+            {reviewIndex !== null && (
+              <section
+                className="previous-event"
+                aria-label="Previous event review"
+              >
+                <p>
+                  Reviewing event {reviewIndex + 1} of {events.length}. Your
+                  current entry and books are saved.
+                </p>
+                <h1>{events[reviewIndex].title}</h1>
+                <p>{events[reviewIndex][lang] || events[reviewIndex].story}</p>
+                {events[reviewIndex].solution?.map((line, i) => (
+                  <p key={i}>
+                    {line.side.toUpperCase()} · {line.account} ·{" "}
+                    {money(line.amount)}
+                  </p>
+                ))}
+                {events[reviewIndex].choices && (
+                  <p>
+                    Choice recorded:{" "}
+                    {eventLog.find((x) => x.eventId === events[reviewIndex].id)
+                      ?.decision || "None"}
+                  </p>
+                )}
+                <button
+                  className="primary-btn"
+                  onClick={() => setReviewIndex(null)}
+                >
+                  Return to current event {eventIndex + 1} →
+                </button>
+              </section>
+            )}
+            <div hidden={reviewIndex !== null}>
+              <div className="event-meta">
                 <span>
-                  Record only what happened on this card. Each row below is an
-                  affected account—not another business event.
+                  EVENT {eventIndex + 1} OF {events.length}
                 </span>
+                <span>BUSINESS DAY {event.day}</span>
+                <span>{event.tag.toUpperCase()}</span>
               </div>
-            )}
-            <div className="task-label">
-              <span>YOUR TASK</span>
-              <p>
-                {t(
-                  event.prompt,
-                  event.solution ? "आज का लेनदेन दर्ज करें।" : "पहला कदम चुनें।",
-                  event.solution ? "Aaj ki entry likho." : "Pehla step chuno.",
-                )}
+              <h1>{event.title}</h1>
+              <p className="event-story">
+                <span lang={lang === "hi" ? "hi" : "en"}>
+                  {event[lang] || event.story}
+                </span>
               </p>
-            </div>
-            {event.type === "decision" ? (
-              <DecisionCard
-                event={event}
-                selected={decisionChoice}
-                onSelect={selectDecision}
-                scenario={scenario}
+              {warning && <p role="alert">{warning}</p>}
+              <Guide
+                key={event.id}
+                {...{
+                  scenario,
+                  ledger,
+                  eventIndex,
+                  eventLog,
+                  statements,
+                  config,
+                }}
               />
-            ) : (
-              <>
-                {event.audit && (
-                  <AuditCard
-                    key={"audit-" + event.id}
-                    event={event}
-                    evidence={auditEvidence}
-                    audit={event.audit}
-                    auditState={auditState}
-                    onDecision={decideAudit}
-                  />
-                )}
-                {(!event.audit || auditState !== "pending") && (
-                  <JournalBuilder
-                    t={t}
-                    key={event.id}
-                    accounts={accounts}
-                    lines={lines}
-                    setLines={setLines}
-                    onCheck={check}
-                    disabled={result?.correct}
-                  />
-                )}
-                {result && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className={`feedback ${result.correct ? "correct" : "incorrect"}`}
-                  >
-                    <span>{result.correct ? "✓" : "!"}</span>
-                    <div>
-                      <b>
-                        {result.correct ? "Books updated." : "Not quite yet."}
-                      </b>
-                      <p>{result.message}</p>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-            {!complete &&
-              attempts >= 2 &&
-              (config.mode !== "Classroom" || config.reveal) && (
-                <div className="assist">
-                  <button onClick={() => show(true)}>
-                    Show me the correct entry
-                  </button>
-                  {shown &&
-                    event.solution.map((l) => (
-                      <p key={l.account}>
-                        {l.side} · {l.account} · {money(l.amount)}
-                      </p>
-                    ))}
+              {event.solution && (
+                <div className="single-event-note">
+                  <b>One event at a time.</b>
+                  <span>
+                    Record only what happened on this card. Each row below is an
+                    affected account—not another business event.
+                  </span>
                 </div>
               )}
-            {complete && previous && (
-              <button
-                className="undo"
-                onClick={() => {
-                  setLedger(previous);
-                  remember(null);
-                  setEventLog((log) => log.slice(0, -1));
-                  setResult(null);
-                  setDecisionChoice(null);
-                }}
-              >
-                Undo {event.solution ? "entry" : "decision"}
-              </button>
-            )}
-            <div className="help-row">
-              <div className="hint-controls">
-                {!complete && !eventHintUsed && hintsRemaining > 0 ? (
-                  <button className="hint-btn" onClick={showHint}>
-                    ◎ {t("Use a hint", "संकेत लें", "Hint lo")} · {hintsRemaining}{" "}
-                    of {TOTAL_HINTS} remaining
-                  </button>
-                ) : !complete && hintsRemaining === 0 ? (
-                  <span className="no-hints">No hints remaining</span>
-                ) : (
-                  <span />
-                )}
+              <div className="task-label">
+                <span>YOUR TASK</span>
+                <p>
+                  {t(
+                    event.prompt,
+                    event.solution ? "आज का लेनदेन दर्ज करें।" : "पहला कदम चुनें।",
+                    event.solution
+                      ? "Aaj ki entry likho."
+                      : "Pehla step chuno.",
+                  )}
+                </p>
               </div>
-              {complete && (
-                <button className="primary-btn next-btn" onClick={next}>
-                  {eventIndex === events.length - 1
-                    ? "Continue to post-test"
-                    : `Continue to Event ${eventIndex + 2}`}{" "}
-                  →
+              {event.type === "decision" ? (
+                <DecisionCard
+                  event={event}
+                  selected={decisionChoice}
+                  onSelect={selectDecision}
+                  scenario={scenario}
+                />
+              ) : (
+                <>
+                  {event.audit && (
+                    <AuditCard
+                      key={"audit-" + event.id}
+                      event={event}
+                      evidence={auditEvidence}
+                      audit={event.audit}
+                      auditState={auditState}
+                      onDecision={decideAudit}
+                    />
+                  )}
+                  {(!event.audit || auditState !== "pending") && (
+                    <JournalBuilder
+                      t={t}
+                      key={event.id}
+                      accounts={accounts}
+                      lines={lines}
+                      setLines={setLines}
+                      onCheck={check}
+                      disabled={result?.correct}
+                    />
+                  )}
+                  {result && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className={`feedback ${result.correct ? "correct" : "incorrect"}`}
+                    >
+                      <span>{result.correct ? "✓" : "!"}</span>
+                      <div>
+                        <b>
+                          {result.correct ? "Books updated." : "Not quite yet."}
+                        </b>
+                        <p>{result.message}</p>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+              {!complete &&
+                attempts >= 2 &&
+                (config.mode !== "Classroom" || config.reveal) && (
+                  <div className="assist">
+                    <button onClick={() => show(true)}>
+                      Show me the correct entry
+                    </button>
+                    {shown &&
+                      event.solution.map((l) => (
+                        <p key={l.account}>
+                          {l.side} · {l.account} · {money(l.amount)}
+                        </p>
+                      ))}
+                  </div>
+                )}
+              {complete && previous && (
+                <button
+                  className="undo"
+                  onClick={() => {
+                    setLedger(previous);
+                    remember(null);
+                    setEventLog((log) => log.slice(0, -1));
+                    setResult(null);
+                    setDecisionChoice(null);
+                  }}
+                >
+                  Undo {event.solution ? "entry" : "decision"}
                 </button>
               )}
-            </div>
-            {eventHintUsed && !complete && (
-              <div role="note" className="hint-box">
-                <b>HINT USED · {hintsRemaining} LEFT</b>
-                <p>{t(event.hints[0], ...hints[event.id])}</p>
+              <div className="help-row">
+                <div className="hint-controls">
+                  {!complete && !eventHintUsed && hintsRemaining > 0 ? (
+                    <button className="hint-btn" onClick={showHint}>
+                      ◎ {t("Use a hint", "संकेत लें", "Hint lo")} · {hintsRemaining}{" "}
+                      of {TOTAL_HINTS} remaining
+                    </button>
+                  ) : !complete && hintsRemaining === 0 ? (
+                    <span className="no-hints">No hints remaining</span>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+                {complete && (
+                  <button className="primary-btn next-btn" onClick={next}>
+                    {eventIndex === events.length - 1
+                      ? "Continue to post-test"
+                      : `Continue to Event ${eventIndex + 2}`}{" "}
+                    →
+                  </button>
+                )}
               </div>
-            )}
+              {eventHintUsed && !complete && (
+                <div role="note" className="hint-box">
+                  <b>HINT USED · {hintsRemaining} LEFT</b>
+                  <p>{t(event.hints[0], ...hints[event.id])}</p>
+                </div>
+              )}
+            </div>
           </section>
           <StatementPanel
             before={before}

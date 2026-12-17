@@ -35,7 +35,7 @@ export async function classroom(req, res, next) {
       input += chunk;
       if (input.length > 16000) throw Error();
     }
-    const { action, code, secret, seat, record, support, reveal } =
+    const { action, code, secret, seat, record, support, reveal, hard } =
       JSON.parse(input);
     db.prepare("DELETE FROM rooms WHERE expires < ?").run(Date.now());
     db.exec("DELETE FROM results WHERE code NOT IN (SELECT code FROM rooms)");
@@ -46,7 +46,7 @@ export async function classroom(req, res, next) {
         room,
         key,
         Date.now() + 7 * 86400000,
-        Number(!!support) + 2 * Number(!!reveal),
+        Number(!!support) + 2 * Number(!!reveal) + 4 * Number(!!hard),
       );
       return send({ code: room, secret: key });
     }
@@ -56,6 +56,7 @@ export async function classroom(req, res, next) {
       return send({
         support: Boolean(row.support & 1),
         reveal: Boolean(row.support & 2),
+        hard: Boolean(row.support & 4),
         results: db
           .prepare("SELECT data FROM results WHERE code=?")
           .all(code)
@@ -67,6 +68,7 @@ export async function classroom(req, res, next) {
         seed: seedFor(code, seat),
         support: Boolean(row.support & 1),
         reveal: Boolean(row.support & 2),
+        hard: Boolean(row.support & 4),
       });
     if (action === "submit") {
       const { preScore, postScore, hintsUsed, errors, crisisChoice, feedback } =

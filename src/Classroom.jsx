@@ -17,6 +17,7 @@ export function Room({ teacher, onJoin, onClose }) {
     [error, E] = useState(""),
     [support, H] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [hard, setHard] = useState(false);
   const [auto, setAuto] = useState(true);
   const [projector, setProjector] = useState(false);
   useEffect(() => {
@@ -34,6 +35,7 @@ export function Room({ teacher, onJoin, onClose }) {
         secret,
         support,
         reveal,
+        hard,
       });
       if (action === "create") {
         C(data.code);
@@ -44,6 +46,7 @@ export function Room({ teacher, onJoin, onClose }) {
         R(data.results);
         H(data.support);
         setReveal(data.reveal);
+        setHard(data.hard);
       }
       if (action === "join") onJoin({ ...data, code, seat, mode: "Classroom" });
     } catch {
@@ -55,7 +58,7 @@ export function Room({ teacher, onJoin, onClose }) {
   const current = makeCase(
     seedFor(code, Number.isInteger(seat) && seat > 0 && seat <= 999 ? seat : 1),
     null,
-    support ? "guided" : "standard",
+    support ? "guided" : hard ? "hard" : "standard",
   );
   const totals = {};
   results?.forEach((r) =>
@@ -77,11 +80,15 @@ export function Room({ teacher, onJoin, onClose }) {
             Class difficulty{" "}
             <select
               disabled={results !== null}
-              value={support ? "guided" : "standard"}
-              onChange={(e) => H(e.target.value === "guided")}
+              value={support ? "guided" : hard ? "hard" : "standard"}
+              onChange={(e) => {
+                H(e.target.value === "guided");
+                setHard(e.target.value === "hard");
+              }}
             >
               <option value="guided">Foundation · simple settlements</option>
               <option value="standard">Mixed · compound entries</option>
+              <option value="hard">Hard · all advanced variants</option>
             </select>
           </label>
           <label>
