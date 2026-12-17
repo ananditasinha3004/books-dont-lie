@@ -159,6 +159,7 @@ function Session({ lang }) {
   const [result, setResult] = useState(null);
   const [hintsRemaining, setHintsRemaining] = useState(TOTAL_HINTS);
   const [eventHintUsed, setEventHintUsed] = useState(false);
+  const [hintAttemptStart, setHintAttemptStart] = useState(0);
   const [auditEvidence, setAuditEvidence] = useState(null);
   const [auditState, setAuditState] = useState("pending");
   const [decisionChoice, setDecisionChoice] = useState(null);
@@ -225,6 +226,7 @@ function Session({ lang }) {
           result,
           hintsRemaining,
           eventHintUsed,
+          hintAttemptStart,
           shown,
           previous,
           auditState,
@@ -254,6 +256,7 @@ function Session({ lang }) {
     setResult(saved.result);
     setHintsRemaining(saved.hintsRemaining);
     setEventHintUsed(saved.eventHintUsed);
+    setHintAttemptStart(saved.hintAttemptStart ?? 0);
     show(saved.shown);
     remember(saved.previous);
     setAuditState(saved.auditState);
@@ -457,6 +460,7 @@ function Session({ lang }) {
     setLines([blankLine(), blankLine()]);
     setResult(null);
     setEventHintUsed(false);
+    setHintAttemptStart(0);
     setAuditState("pending");
     setAuditEvidence(null);
     setDecisionChoice(null);
@@ -490,8 +494,58 @@ function Session({ lang }) {
   };
   const showHint = () => {
     if (eventHintUsed || hintsRemaining <= 0) return;
+    setHintAttemptStart(attempts);
     setEventHintUsed(true);
     setHintsRemaining((current) => current - 1);
+  };
+  const revealSolution = () => {
+    if (shown || result?.correct || !event.solution) return;
+    const solution = event.solution;
+    const after = buildStatements(applyEntry(ledger, solution), accounts);
+    remember(ledger);
+    setLedger(applyEntry(ledger, solution));
+    setLines(
+      solution.map((line) => ({
+        ...line,
+        id: makeSessionId(),
+        amount: String(line.amount),
+      })),
+    );
+    show(true);
+    setResult({
+      correct: true,
+      message:
+        "Worked solution posted to the books. Review its accounts and amounts before continuing.",
+    });
+    setEventLog((log) => [
+      ...log.filter((item) => item.eventId !== event.id),
+      {
+        eventId: event.id,
+        seconds: Math.round((Date.now() - since) / 1000),
+        attempts,
+        hintsOpened: eventHintUsed ? 1 : 0,
+        shown: true,
+        prediction: {},
+        effects: Object.fromEntries(
+          ["assets", "liabilities", "equity"].map((key) => [
+            key,
+            after[key] > statements[key]
+              ? "increase"
+              : after[key] < statements[key]
+                ? "decrease"
+                : "unchanged",
+          ]),
+        ),
+        auditEvidence,
+        auditDecision: event.audit ? auditState : null,
+        auditCorrect: event.audit
+          ? (auditState === "accepted") === event.audit.valid &&
+            (event.audit.valid
+              ? auditEvidence?.line === "none"
+              : event.audit.wrongLines.includes(Number(auditEvidence?.line)))
+          : null,
+      },
+    ]);
   };
   const before = previous && buildStatements(previous, accounts);
   const complete =
@@ -561,6 +615,7 @@ function Session({ lang }) {
                     setLines([blankLine(), blankLine()]);
                     setResult(null);
                     setEventHintUsed(false);
+                    setHintAttemptStart(0);
                     setAuditState("pending");
                     setAuditEvidence(null);
                     setDecisionChoice(null);
@@ -637,8 +692,8 @@ function Session({ lang }) {
                 <div className="tutorial-cue">
                   <b>Guided tutorial · Step {eventIndex + 1}</b>
                   <p>
-                    {event.hints?.[0] ||
-                      "Compare available cash with the bills due."}
+                    Read the event, predict what changes, and try the entry. Use
+                    a hint if you get stuck.
                   </p>
                   <small>
                     This walkthrough uses a fixed case. Practice gives you a
@@ -727,20 +782,27 @@ function Session({ lang }) {
                 </>
               )}
               {!complete &&
-                attempts >= (config.mode === "Tutorial" ? 1 : 2) &&
+                event.solution &&
+                (!event.audit || auditState !== "pending") &&
+                ((eventHintUsed && attempts > hintAttemptStart) ||
+                  (!eventHintUsed && hintsRemaining === 0 && attempts >= 2)) &&
                 (config.mode !== "Classroom" || config.reveal) && (
                   <div className="assist">
-                    <button onClick={() => show(true)}>
-                      Show me the correct entry
+                    <button onClick={revealSolution}>
+                      Show and post the correct entry
                     </button>
-                    {shown &&
-                      event.solution.map((l) => (
-                        <p key={l.account}>
-                          {l.side} · {l.account} · {money(l.amount)}
-                        </p>
-                      ))}
                   </div>
                 )}
+              {shown && event.solution && (
+                <div className="assist" role="status">
+                  <b>Worked solution posted</b>
+                  {event.solution.map((line) => (
+                    <p key={line.account}>
+                      {line.side} · {line.account} · {money(line.amount)}
+                    </p>
+                  ))}
+                </div>
+              )}
               {complete && previous && (
                 <button
                   className="undo"
@@ -749,6 +811,7 @@ function Session({ lang }) {
                     remember(null);
                     setEventLog((log) => log.slice(0, -1));
                     setResult(null);
+                    show(false);
                     setDecisionChoice(null);
                   }}
                 >
