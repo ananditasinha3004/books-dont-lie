@@ -79,3 +79,19 @@ test("All template combinations retain balance and a soluble cash crisis", () =>
     }
   }
 });
+
+test("Hard difficulty selects advanced templates reproducibly", () => {
+  for (const seed of [0, 1, 17, 4999]) {
+    const result = makeCase(seed, null, "hard");
+    assert.deepEqual(result.variants, Array(9).fill(2));
+    for (const choice of result.events[7].choices) {
+      const states = balances(result.events, result.accounts, choice.id);
+      assert.ok(
+        states.every(
+          (s) => s.balanced && Object.values(s.values).every((n) => n >= 0),
+        ),
+      );
+      assert.ok(states[6].profit > 0);
+    }
+  }
+});

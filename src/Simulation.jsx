@@ -689,7 +689,7 @@ export function Guide({
   const signed = (n) => money(n);
   return (
     <div className="guide">
-      <details open={eventIndex === 0}>
+      <details>
         <summary>
           {eventIndex === 0
             ? "How do debits and credits work?"
@@ -709,42 +709,38 @@ export function Guide({
           Days skip ahead between transactions. A sale can need two entries on
           the same day.
         </p>
-        <details>
-          <summary>Cash flow and working capital</summary>
-          <p>
-            Operating cash {signed(operating)} · Net equipment cash flow{" "}
-            {signed(-purchase)} · Opening cash funding less principal repaid{" "}
-            {signed(capital - repaid)} · Closing cash {money(v.Cash)}
-          </p>
-          <p>
-            Direct bank payments to vendors are excluded from cash movements.
-          </p>
-          <p>
-            Working capital {signed(current)} = cash + inventory + customer
-            balances − supplier and bank debts. Assume the full loan falls due
-            within a year.
-          </p>
-        </details>
-        {eventLog.length > 0 && (
-          <details>
-            <summary>Review recorded events ({eventLog.length})</summary>
-            {eventLog.map((item) => {
-              const e = scenario.events.find((x) => x.id === item.eventId);
-              return (
-                <p key={e.id}>
-                  <b>{e.title}</b> ·{" "}
-                  {e.solution
-                    ?.map(
-                      (l) => l.side + " " + l.account + " " + money(l.amount),
-                    )
-                    .join(" / ") ||
-                    e.choices.find((c) => c.id === item.decision).feedback}
-                </p>
-              );
-            })}
-          </details>
-        )}
       </details>
+      <details>
+        <summary>Cash flow and working capital</summary>
+        <p>
+          Operating cash {signed(operating)} · Net equipment cash flow{" "}
+          {signed(-purchase)} · Opening cash funding less principal repaid{" "}
+          {signed(capital - repaid)} · Closing cash {money(v.Cash)}
+        </p>
+        <p>Direct bank payments to vendors are excluded from cash movements.</p>
+        <p>
+          Working capital {signed(current)} = cash + inventory + customer
+          balances − supplier and bank debts. Assume the full loan falls due
+          within a year.
+        </p>
+      </details>
+      {eventLog.length > 0 && (
+        <details>
+          <summary>Review recorded events ({eventLog.length})</summary>
+          {eventLog.map((item) => {
+            const e = scenario.events.find((x) => x.id === item.eventId);
+            return (
+              <p key={e.id}>
+                <b>{e.title}</b> ·{" "}
+                {e.solution
+                  ?.map((l) => l.side + " " + l.account + " " + money(l.amount))
+                  .join(" / ") ||
+                  e.choices.find((c) => c.id === item.decision).feedback}
+              </p>
+            );
+          })}
+        </details>
+      )}
     </div>
   );
 }

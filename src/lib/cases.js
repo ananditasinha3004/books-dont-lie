@@ -37,7 +37,12 @@ export function makeCase(seed = 0, templates = null, difficulty = "standard") {
   const variants = Array.from(
     { length: 9 },
     (_, i) =>
-      templates?.[i] ?? (difficulty === "guided" ? 0 : digit(3 ** i, 3)),
+      templates?.[i] ??
+      (difficulty === "guided"
+        ? 0
+        : difficulty === "hard"
+          ? 2
+          : digit(3 ** i, 3)),
   );
   const [fund, equip, buy, sell, lease, consume, collect, wear, terms] =
     variants;

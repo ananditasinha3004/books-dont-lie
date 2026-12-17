@@ -13,14 +13,7 @@ async function play(page, scenario, demo) {
         .check();
     }
   }
-  if (demo) {
-    await page.getByLabel("Lesson language").selectOption("hi");
-    await expect(page.locator("legend").first()).toContainText("मालिक");
-    await page.getByRole("radio").first().check();
-    await page.getByLabel("Lesson language").selectOption("hinglish");
-    await expect(page.getByRole("radio").first()).toBeChecked();
-    await page.getByLabel("Lesson language").selectOption("en");
-  }
+  await expect(page.getByLabel("Lesson language")).toHaveCount(0);
   await quiz("pre");
   const states = balances(scenario.events, scenario.accounts, "coordinate");
   await click(/Start the simulation/);
@@ -190,18 +183,12 @@ test("sandbox balances, theme and shortcuts", async ({ page }) => {
   await page.keyboard.press("Alt+z");
   await expect(page.locator(".equation-values")).not.toContainText("₹12,500");
 });
-test("practice restarts with fresh predictions and language support", async ({
-  page,
-}) => {
+test("practice restarts with fresh predictions", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New practice case" }).click();
   for (const f of await page.locator("fieldset").all())
     await f.getByRole("radio").first().check();
   await page.getByRole("button", { name: /Start the simulation/ }).click();
-  await page.getByLabel("Lesson language").selectOption("hi");
-  await expect(page.locator(".event-story")).toContainText("मालिक");
-  await page.getByLabel("Lesson language").selectOption("hinglish");
-  await expect(page.locator(".event-story")).toContainText("Owner ne");
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "New case" }).click();
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
@@ -221,4 +208,89 @@ test("mixed case with offsets, charges and rescheduling", async ({ page }) => {
   await page.getByRole("button", { name: "New practice case" }).click();
   await play(page, makeCase(seed), false);
   await expect(page.getByText("Concept review")).toBeVisible();
+});
+
+test("help panels start closed and previous event preserves current work", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Guided tutorial/ }).click();
+  await page.getByRole("button", { name: "Back to home" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Run the business/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Guided tutorial/ }).click();
+  for (const fieldset of await page.locator("fieldset").all())
+    await fieldset.getByRole("radio").first().check();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await expect(page.locator(".guide details").first()).not.toHaveAttribute(
+    "open",
+    "",
+  );
+  await page.getByText("How do debits and credits work?").click();
+  await expect(page.locator(".guide details").first()).toHaveAttribute(
+    "open",
+    "",
+  );
+  await page.getByText("Cash flow and working capital").click();
+  await expect(page.locator(".guide details").nth(1)).toHaveAttribute(
+    "open",
+    "",
+  );
+  await page.getByRole("button", { name: "Back to pre-test" }).click();
+  await expect(
+    page.getByRole("heading", { name: /What do you already notice/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await page.getByLabel("Account row 1").selectOption("Cash");
+  await page.getByLabel("Predict assets").selectOption("increase");
+  const first = makeCase().events[0];
+  for (const [i, line] of first.solution.entries()) {
+    await page.getByLabel(`Account row ${i + 1}`).selectOption(line.account);
+    await page
+      .getByRole("group", { name: `Side row ${i + 1}` })
+      .getByRole("radio", { name: line.side === "credit" ? "CR" : "DR" })
+      .check();
+    await page.getByLabel(`Amount row ${i + 1}`).fill(String(line.amount));
+  }
+  await page.getByLabel("Predict liabilities").selectOption("unchanged");
+  await page.getByLabel("Predict equity").selectOption("increase");
+  await page.getByRole("button", { name: /Check entry/ }).click();
+  await page.getByRole("button", { name: /Continue to Event 2/ }).click();
+  await page.getByLabel("Predict assets").selectOption("unchanged");
+  await page.getByRole("button", { name: "Previous event" }).click();
+  await expect(
+    page.getByRole("region", { name: "Previous event review" }),
+  ).toContainText(first.title);
+  await page.getByRole("button", { name: /Return to current event 2/ }).click();
+  await expect(page.getByLabel("Predict assets")).toHaveValue("unchanged");
+  await expect(page.locator(".guide details").first()).not.toHaveAttribute(
+    "open",
+    "",
+  );
+});
+
+test("hard practice uses advanced variants", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Practice difficulty").selectOption("hard");
+  await page.getByRole("button", { name: "New practice case" }).click();
+  for (const group of await page.locator("fieldset").all())
+    await group.getByRole("radio").first().check();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await expect(page.locator(".event-story")).toContainText("₹3,000");
+});
+
+test("instructor hard setting reaches a learner", async ({ request }) => {
+  const room = await (
+    await request.post("/classroom", { data: { action: "create", hard: true } })
+  ).json();
+  const joined = await (
+    await request.post("/classroom", {
+      data: { action: "join", code: room.code, seat: 4 },
+    })
+  ).json();
+  expect(joined.hard).toBe(true);
+  expect(
+    makeCase(joined.seed, null, joined.hard ? "hard" : "standard").variants,
+  ).toEqual(Array(9).fill(2));
 });
