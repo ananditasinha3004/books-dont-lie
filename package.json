@@ -1,0 +1,23 @@
+{
+  "name": "books-dont-lie",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --experimental-sqlite node_modules/vite/bin/vite.js",
+    "start": "node --experimental-sqlite node_modules/vite/bin/vite.js preview",
+    "build": "node --experimental-sqlite node_modules/vite/bin/vite.js build",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "vite": "latest"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "prettier": "^3.10.3",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

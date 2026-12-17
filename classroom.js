@@ -1,0 +1,87 @@
+import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { makeCase, seedFor } from "./src/lib/cases.js";
+const db = new DatabaseSync(process.env.CLASS_DB || "classes.sqlite");
+db.exec(
+  "CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, secret TEXT, expires INTEGER, support INTEGER); CREATE TABLE IF NOT EXISTS results(code TEXT, seat INTEGER, data TEXT, PRIMARY KEY(code,seat))",
+);
+export async function classroom(req, res, next) {
+  if (req.url != "/classroom") return next();
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Type", "application/json");
+  const send = (data) => res.end(JSON.stringify(data));
+  try {
+    if (
+      req.method !== "POST" ||
+      req.headers["content-type"] !== "application/json"
+    )
+      throw Error();
+    let input = "";
+    for await (const chunk of req) {
+      input += chunk;
+      if (input.length > 16000) throw Error();
+    }
+    const { action, code, secret, seat, record, support } = JSON.parse(input);
+    db.prepare("DELETE FROM rooms WHERE expires < ?").run(Date.now());
+    db.exec("DELETE FROM results WHERE code NOT IN (SELECT code FROM rooms)");
+    if (action === "create") {
+      const key = randomBytes(18).toString("hex"),
+        room = randomBytes(4).toString("hex").toUpperCase();
+      db.prepare("INSERT INTO rooms VALUES (?,?,?,?)").run(
+        room,
+        key,
+        Date.now() + 7 * 86400000,
+        Number(!!support),
+      );
+      return send({ code: room, secret: key });
+    }
+    const row = db.prepare("SELECT * FROM rooms WHERE code=?").get(code);
+    if (!row) throw Error();
+    if (action === "dashboard" && secret === row.secret)
+      return send({
+        results: db
+          .prepare("SELECT data FROM results WHERE code=?")
+          .all(code)
+          .map((r) => JSON.parse(r.data)),
+      });
+    if (!Number.isInteger(seat) || seat < 1 || seat > 999) throw Error();
+    if (action === "join")
+      return send({ seed: seedFor(code, seat), support: !!row.support });
+    if (action === "submit") {
+      const { preScore, postScore, hintsUsed, errors, crisisChoice, feedback } =
+        record;
+      if (
+        ![preScore, postScore, hintsUsed].every(
+          (x) => Number.isInteger(x) && x >= 0 && x <= 5,
+        )
+      )
+        throw Error();
+      const scenario = makeCase(seedFor(code, seat));
+      if (!scenario.events[7].choices.some((x) => x.id === crisisChoice))
+        throw Error();
+      const summary = {
+        seat,
+        preScore,
+        postScore,
+        hintsUsed,
+        errors: Object.fromEntries(
+          Object.entries(errors).filter(
+            ([k, v]) => /^[a-z_]{1,24}$/.test(k) && Number.isSafeInteger(v),
+          ),
+        ),
+        crisisChoice,
+        feedback: String(feedback || "").slice(0, 100),
+      };
+      db.prepare("INSERT OR REPLACE INTO results VALUES (?,?,?)").run(
+        code,
+        seat,
+        JSON.stringify(summary),
+      );
+      return send({ ok: true });
+    }
+    throw Error();
+  } catch {
+    res.statusCode = 400;
+    send({ error: "Check your class code, seat or instructor key." });
+  }
+}
