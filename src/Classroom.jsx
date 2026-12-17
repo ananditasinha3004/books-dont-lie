@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { seedFor, makeCase, balances, money } from "./lib/cases";
 export async function request(payload) {
   const r = await fetch("/classroom", {
@@ -16,16 +16,35 @@ export function Room({ teacher, onJoin, onClose }) {
     [results, R] = useState(null),
     [error, E] = useState(""),
     [support, H] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [projector, setProjector] = useState(false);
+  useEffect(() => {
+    if (!teacher || !auto || results === null || !code || !secret) return;
+    const timer = setInterval(() => run("dashboard"), 15000);
+    return () => clearInterval(timer);
+  }, [teacher, auto, code, secret, results !== null]);
   async function run(action) {
     E("");
     try {
-      const data = await request({ action, code, seat, secret, support });
+      const data = await request({
+        action,
+        code,
+        seat,
+        secret,
+        support,
+        reveal,
+      });
       if (action === "create") {
         C(data.code);
         K(data.secret);
         R([]);
       }
-      if (action === "dashboard") R(data.results);
+      if (action === "dashboard") {
+        R(data.results);
+        H(data.support);
+        setReveal(data.reveal);
+      }
       if (action === "join") onJoin({ ...data, code, seat, mode: "Classroom" });
     } catch {
       E(
@@ -33,7 +52,11 @@ export function Room({ teacher, onJoin, onClose }) {
       );
     }
   }
-  const current = makeCase(seedFor(code, seat));
+  const current = makeCase(
+    seedFor(code, Number.isInteger(seat) && seat > 0 && seat <= 999 ? seat : 1),
+    null,
+    support ? "guided" : "standard",
+  );
   const totals = {};
   results?.forEach((r) =>
     Object.entries(r.errors).forEach(
@@ -41,19 +64,46 @@ export function Room({ teacher, onJoin, onClose }) {
     ),
   );
   return (
-    <dialog open className="room">
+    <dialog
+      open
+      aria-label={teacher ? "Instructor workspace" : "Join a class"}
+      className={`room ${projector ? "projector" : ""}`}
+    >
       <button onClick={onClose}>Back</button>
       <h2>{teacher ? "Instructor workspace" : "Join a class"}</h2>
-      {teacher && (
+      {teacher && !projector && (
         <>
+          <label>
+            Class difficulty{" "}
+            <select
+              disabled={results !== null}
+              value={support ? "guided" : "standard"}
+              onChange={(e) => H(e.target.value === "guided")}
+            >
+              <option value="guided">Foundation · simple settlements</option>
+              <option value="standard">Mixed · compound entries</option>
+            </select>
+          </label>
           <label>
             <input
               type="checkbox"
-              checked={support}
-              onChange={(e) => H(e.target.checked)}
+              disabled={results !== null}
+              checked={reveal}
+              onChange={(e) => setReveal(e.target.checked)}
             />{" "}
-            Show debit and credit guide throughout class
+            Allow worked entries after two attempts
           </label>
+          {results !== null && (
+            <button
+              onClick={() => {
+                R(null);
+                C("");
+                K("");
+              }}
+            >
+              Set up another class
+            </button>
+          )}
           <button onClick={() => run("create")}>Create a new class</button>
           <p>
             Share only the class code. Save your private key for reopening the
@@ -61,52 +111,67 @@ export function Room({ teacher, onJoin, onClose }) {
           </p>
         </>
       )}
-      <label>
-        Class code
-        <input
-          value={code}
-          onChange={(e) => {
-            C(e.target.value.toUpperCase().trim());
-            R(null);
-          }}
-        />
-      </label>
-      {teacher && (
+      <div hidden={projector}>
         <label>
-          Private instructor key
+          Class code
           <input
-            value={secret}
+            value={code}
             onChange={(e) => {
-              K(e.target.value);
+              C(e.target.value.toUpperCase().trim());
               R(null);
             }}
           />
         </label>
-      )}
-      <label>
-        Anonymous seat (1–999)
-        <input
-          type="number"
-          min="1"
-          max="999"
-          value={seat || ""}
-          onChange={(e) => S(Number(e.target.value))}
-        />
-      </label>
-      {!teacher && (
-        <p>
-          Use your assigned seat. On the report page you can share your scores,
-          hint count, errors, decision and feedback with the instructor. Each
-          seat keeps its latest submission.
-        </p>
-      )}
-      <button onClick={() => run(teacher ? "dashboard" : "join")}>
-        {teacher ? "Open or refresh dashboard" : "Join and start pre-test"}
-      </button>
+        {teacher && (
+          <label>
+            Private instructor key
+            <input
+              value={secret}
+              onChange={(e) => {
+                K(e.target.value);
+                R(null);
+              }}
+            />
+          </label>
+        )}
+        <label>
+          Anonymous seat (1–999)
+          <input
+            type="number"
+            min="1"
+            max="999"
+            value={seat || ""}
+            onChange={(e) => S(Number(e.target.value))}
+          />
+        </label>
+        {!teacher && (
+          <p>
+            Use your assigned seat. On the report page you can share your
+            scores, hint count, errors, decision and feedback with the
+            instructor. Each seat keeps its latest submission.
+          </p>
+        )}
+        <button onClick={() => run(teacher ? "dashboard" : "join")}>
+          {teacher ? "Open or refresh dashboard" : "Join and start pre-test"}
+        </button>
+      </div>
       <p role="alert">{error}</p>
       {teacher && results && (
         <>
+          <button onClick={() => setProjector(!projector)}>
+            {projector ? "Exit projector mode" : "Projector mode"}
+          </button>
+          <label>
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(e) => setAuto(e.target.checked)}
+            />
+            Auto-refresh every 15 seconds
+          </label>
           <h3>{results.length} reports received</h3>
+          <button onClick={() => exportClass(results)}>Export class CSV</button>
+          <ClassSummary results={results} totals={totals} />
           {results.length > 0 && (
             <>
               <p>
@@ -122,48 +187,55 @@ export function Room({ teacher, onJoin, onClose }) {
                   .map(([k, v]) => k.replaceAll("_", " ") + " × " + v)
                   .join(" · ")}
               </p>
-              {results.map((r) => (
-                <p key={r.seat}>
-                  Seat {r.seat} · {r.preScore}/5 → {r.postScore}/5 · Hints used{" "}
-                  {r.hintsUsed} · {r.crisisChoice} · {r.feedback}
-                </p>
-              ))}
+              {!projector &&
+                results.map((r) => (
+                  <p key={r.seat}>
+                    Seat {r.seat} · {r.preScore}/5 → {r.postScore}/5 · Hints
+                    used {r.hintsUsed} · {r.crisisChoice} · {r.feedback}
+                  </p>
+                ))}
             </>
           )}
-          <h3>
-            Seat {seat} · {current.company}
-          </h3>
-          <p>
-            Allow 5 minutes for the pre-test, 30 for entries, 10 for the crisis,
-            7 for collection and post-test, and 8 for discussion. Ask which
-            evidence establishes payment and when revenue was earned.
-          </p>
-          <details>
-            <summary>Instructor key and common mistakes</summary>
-            {current.events.map((e, i) => (
-              <p key={e.id}>
-                {i + 1}.{" "}
-                {e.solution
-                  ?.map((l) => l.side + " " + l.account + " " + money(l.amount))
-                  .join(" · ") || "Negotiate with both creditors"}
-                <br />
-                {e.commonMistake}
-              </p>
-            ))}
-            {current.events[7].choices.map((c) => {
-              const s = balances(current.events, current.accounts, c.id).at(-1);
-              return (
-                <p key={c.id}>
-                  {c.title} · Closing cash {money(s.values.Cash)}, assets{" "}
-                  {money(s.assets)}, liabilities {money(s.liabilities)}, equity{" "}
-                  {money(s.equity)}
+          <div hidden={projector}>
+            <h3>
+              Seat {seat} · {current.company}
+            </h3>
+            <p>
+              Allow 5 minutes for the pre-test, 30 for entries, 10 for the
+              crisis, 7 for collection and post-test, and 8 for discussion. Ask
+              which evidence establishes payment and when revenue was earned.
+            </p>
+            <details>
+              <summary>Instructor key and common mistakes</summary>
+              {current.events.map((e, i) => (
+                <p key={e.id}>
+                  {i + 1}.{" "}
+                  {e.solution
+                    ?.map(
+                      (l) => l.side + " " + l.account + " " + money(l.amount),
+                    )
+                    .join(" · ") || e.choices.find((c) => c.best).text}
+                  <br />
+                  {e.commonMistake}
                 </p>
-              );
-            })}
-          </details>
-          <button onClick={() => window.print()}>
-            Print student worksheet
-          </button>
+              ))}
+              {current.events[7].choices.map((c) => {
+                const s = balances(current.events, current.accounts, c.id).at(
+                  -1,
+                );
+                return (
+                  <p key={c.id}>
+                    {c.title} · Closing cash {money(s.values.Cash)}, assets{" "}
+                    {money(s.assets)}, liabilities {money(s.liabilities)},
+                    equity {money(s.equity)}
+                  </p>
+                );
+              })}
+            </details>
+            <button onClick={() => window.print()}>
+              Print student worksheet
+            </button>
+          </div>
           <article className="worksheet">
             <h2>
               {current.company} · Seat {seat}
@@ -171,7 +243,18 @@ export function Room({ teacher, onJoin, onClose }) {
             {current.events.map((e, i) => (
               <section key={e.id}>
                 {i + 1}. {e.story} {e.prompt}{" "}
-                {e.choices?.map((c) => c.title).join(" / ")}
+                {e.choices?.map((c) => c.title + " — " + c.text).join(" / ")}
+                {e.audit && (
+                  <p>
+                    Audit the advisor. “{e.audit.rationale}”{" "}
+                    {e.audit.proposal
+                      .map(
+                        (l) => l.side + " " + l.account + " " + money(l.amount),
+                      )
+                      .join(" · ")}
+                    . Identify any incorrect line and explain your choice.
+                  </p>
+                )}
               </section>
             ))}
           </article>
@@ -179,4 +262,82 @@ export function Room({ teacher, onJoin, onClose }) {
       )}
     </dialog>
   );
+}
+
+function ClassSummary({ results, totals }) {
+  if (!results.length) return <p>No submissions yet.</p>;
+  const hints = results.map((r) => r.hintsUsed).sort((a, b) => a - b);
+  const middle = Math.floor(hints.length / 2);
+  const median =
+    hints.length % 2 ? hints[middle] : (hints[middle - 1] + hints[middle]) / 2;
+  const reviewed = results.filter((r) => r.auditsReviewed > 0);
+  const rejected = reviewed.filter((r) => r.auditsRejected > 0).length;
+  const common = Object.entries(totals).sort((a, b) => b[1] - a[1])[0];
+  const split = results.reduce(
+    (a, r) => ({ ...a, [r.crisisChoice]: (a[r.crisisChoice] || 0) + 1 }),
+    {},
+  );
+  return (
+    <section aria-label="Class summary" aria-live="polite">
+      <p>
+        Rejected at least one AI proposal:{" "}
+        {reviewed.length
+          ? Math.round((rejected / reviewed.length) * 100) + "%"
+          : "No audit data"}{" "}
+        ({reviewed.length} reports with audit data)
+      </p>
+      <p>
+        Most common error:{" "}
+        {common
+          ? common[0].replaceAll("_", " ") + " × " + common[1]
+          : "None recorded"}{" "}
+        · Median hints: {median}
+      </p>
+      <p>
+        Crisis choices:{" "}
+        {Object.entries(split)
+          .map(
+            ([k, v]) =>
+              `${k}: ${v} (${Math.round((v / results.length) * 100)}%)`,
+          )
+          .join(" · ")}
+      </p>
+    </section>
+  );
+}
+function exportClass(results) {
+  const columns = [
+    "seat",
+    "preScore",
+    "postScore",
+    "hintsUsed",
+    "crisisChoice",
+    "auditsReviewed",
+    "auditsRejected",
+    "errors",
+    "feedback",
+  ];
+  // Quote CSV fields and neutralize spreadsheet formula prefixes.
+  const cell = (value) =>
+    '"' +
+    String(value ?? "")
+      .replace(/^[=+@\-]/, "'$&")
+      .replaceAll('"', '""') +
+    '"';
+  const csv = [
+    columns.join(","),
+    ...results.map((r) =>
+      columns
+        .map((k) => cell(k === "errors" ? JSON.stringify(r.errors) : r[k]))
+        .join(","),
+    ),
+  ].join("\r\n");
+  const url = URL.createObjectURL(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "class-summary.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
