@@ -7,17 +7,19 @@
     "dev": "node --experimental-sqlite node_modules/vite/bin/vite.js",
     "start": "node --experimental-sqlite node_modules/vite/bin/vite.js preview",
     "build": "node --experimental-sqlite node_modules/vite/bin/vite.js build",
-    "test": "node --test"
+    "test": "node --test",
+    "demo": "npm run build && APP_DEMO=1 playwright test --timeout=90000 --project=desktop --headed -g \"scripted demo\"",
+    "format": "prettier --write src classroom.js tests e2e docs README.md"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "vite": "latest"
+    "@vitejs/plugin-react": "6.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
-    "prettier": "^3.10.3",
-    "vite-plugin-singlefile": "^2.3.4"
+    "@playwright/test": "1.66.0",
+    "prettier": "3.10.3",
+    "vite-plugin-singlefile": "2.3.4"
   }
 }

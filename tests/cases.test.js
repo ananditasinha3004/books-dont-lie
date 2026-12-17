@@ -28,8 +28,54 @@ test("Variants balance on every branch and audit advice is marked accurately", (
         before.values.Cash + events[7].obligations[2].amount,
         events[7].obligations[1].amount,
       );
-      assert.equal(states[8].profit, before.profit);
+      assert.equal(
+        states[8].profit,
+        before.profit -
+          (events[8].solution.find((l) =>
+            ["Bank Fees", "Settlement Discount Expense"].includes(l.account),
+          )?.amount || 0),
+      );
       assert.equal(states[8].values["Accounts Receivable"], 0);
+      assert.ok(
+        states[8].values.Cash >=
+          events[7].obligations[1].amount - (choice.payment?.[0].amount || 0),
+      );
+    }
+  }
+});
+test("All template combinations retain balance and a soluble cash crisis", () => {
+  for (let n = 0; n < 3 ** 9; n++) {
+    let value = n;
+    const templates = Array.from({ length: 9 }, () => {
+      const v = value % 3;
+      value = Math.floor(value / 3);
+      return v;
+    });
+    for (const seed of [0, 1, 2, 17, 4999]) {
+      const { events, accounts } = makeCase(seed, templates);
+      for (const event of events.filter((e) => e.audit))
+        assert.equal(
+          entriesMatch(event.audit.proposal, event.solution),
+          event.audit.valid,
+        );
+      for (const choice of events[7].choices) {
+        const states = balances(events, accounts, choice.id);
+        assert.ok(
+          states.every(
+            (s) => s.balanced && Object.values(s.values).every((v) => v >= 0),
+          ),
+          `${n} ${seed} ${choice.id}`,
+        );
+        assert.ok(
+          states[6].profit > 0 &&
+            states[6].values.Cash < events[7].obligations[1].amount,
+        );
+        assert.equal(states[8].values["Accounts Receivable"], 0);
+        assert.ok(
+          states[8].values.Cash >=
+            events[7].obligations[1].amount - (choice.payment?.[0].amount || 0),
+        );
+      }
     }
   }
 });

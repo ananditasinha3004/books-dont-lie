@@ -1,6 +1,9 @@
 export default {
   testDir: "e2e",
-  use: { baseURL: "http://127.0.0.1:5192" },
+  use: {
+    launchOptions: { slowMo: process.env.APP_DEMO ? 150 : 0 },
+    baseURL: "http://127.0.0.1:5192",
+  },
   webServer: {
     command: "npm start -- --host 127.0.0.1 --port 5192 --strictPort",
     url: "http://127.0.0.1:5192",
