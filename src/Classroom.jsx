@@ -20,6 +20,7 @@ export function Room({ teacher, onJoin, onClose }) {
   const [hard, setHard] = useState(false);
   const [auto, setAuto] = useState(true);
   const [projector, setProjector] = useState(false);
+  const [teacherStep, setTeacherStep] = useState("setup");
   useEffect(() => {
     if (!teacher || !auto || results === null || !code || !secret) return;
     const timer = setInterval(() => run("dashboard"), 15000);
@@ -41,6 +42,7 @@ export function Room({ teacher, onJoin, onClose }) {
         C(data.code);
         K(data.secret);
         R([]);
+        setTeacherStep("created");
       }
       if (action === "dashboard") {
         R(data.results);
@@ -66,6 +68,22 @@ export function Room({ teacher, onJoin, onClose }) {
       ([k, v]) => (totals[k] = (totals[k] || 0) + v),
     ),
   );
+  if (location.protocol === "file:")
+    return (
+      <dialog open className="room" aria-label="Classroom needs a server">
+        <button onClick={onClose}>Back to home</button>
+        <h2>Classroom needs the local server</h2>
+        <p>
+          This standalone file runs the tutorial and practice. It cannot create
+          a shared class or accept class codes.
+        </p>
+        <p>
+          From the project folder, run <code>npm run dev</code>, then open the
+          localhost address shown in the terminal. Create the class there before
+          sharing its code with learners.
+        </p>
+      </dialog>
+    );
   return (
     <dialog
       open
@@ -74,7 +92,7 @@ export function Room({ teacher, onJoin, onClose }) {
     >
       <button onClick={onClose}>Back</button>
       <h2>{teacher ? "Instructor workspace" : "Join a class"}</h2>
-      {teacher && !projector && (
+      {teacher && !projector && teacherStep === "setup" && (
         <>
           <label>
             Class difficulty{" "}
@@ -100,25 +118,41 @@ export function Room({ teacher, onJoin, onClose }) {
             />{" "}
             Allow worked entries after two attempts
           </label>
-          {results !== null && (
-            <button
-              onClick={() => {
-                R(null);
-                C("");
-                K("");
-              }}
-            >
-              Set up another class
-            </button>
-          )}
           <button onClick={() => run("create")}>Create a new class</button>
+          <button onClick={() => setTeacherStep("reopen")}>
+            Reopen an existing class
+          </button>
           <p>
             Share only the class code. Save your private key for reopening the
             dashboard. Classes expire after seven days.
           </p>
         </>
       )}
-      <div hidden={projector}>
+      {teacher && teacherStep !== "setup" && !projector && (
+        <button
+          onClick={() => {
+            setTeacherStep("setup");
+            R(null);
+            C("");
+            K("");
+          }}
+        >
+          Set up another class
+        </button>
+      )}
+      <div hidden={projector || (teacher && teacherStep === "setup")}>
+        {teacher && teacherStep === "created" && (
+          <p role="status">
+            Class created. Share the class code with students. Save the private
+            key for yourself.
+          </p>
+        )}
+        {teacher && teacherStep === "reopen" && (
+          <p>
+            Enter a class code and the private key from a class you already
+            created.
+          </p>
+        )}
         <label>
           Class code
           <input

@@ -58,6 +58,10 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
             {t("Guided tutorial", "निर्देशित अभ्यास", "Guided tutorial")}{" "}
             <span>→</span>
           </button>
+          <p className="mode-description">
+            A fixed walkthrough with free step cues. Worked entries appear after
+            one attempt.
+          </p>
           <div className="modes">
             <label>
               Practice difficulty{" "}
@@ -81,6 +85,10 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
             >
               New practice case
             </button>
+            <p className="mode-description">
+              A fresh mix of transactions with limited hints. Worked entries
+              appear after two attempts.
+            </p>
             <button onClick={sandbox}>Free practice sandbox</button>
             {resume && <button onClick={resume}>Resume saved attempt</button>}
           </div>
