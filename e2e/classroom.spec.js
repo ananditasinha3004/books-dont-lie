@@ -47,31 +47,46 @@ async function play(page, scenario, demo) {
           );
       }
       if (!demo && i === 0) {
-        await click(/Check entry/);
-        await click(/Check entry/);
-        await click(/Show me the correct/);
-      }
-      while ((await page.getByLabel(/Account row/).count()) < e.solution.length)
-        await click(/Add another/);
-      for (const [j, line] of e.solution.entries()) {
-        await page
-          .getByLabel("Account row " + (j + 1))
-          .selectOption(line.account);
-        await page
-          .getByRole("group", { name: `Side row ${j + 1}` })
-          .getByRole("radio", { name: line.side === "credit" ? "CR" : "DR" })
-          .check();
-        await page
-          .getByLabel("Amount row " + (j + 1))
-          .fill(String(line.amount));
-      }
-      await click(/Check entry/);
-      if (i === 0) {
         await expect(
-          page.locator(".equation-values .delta").first(),
-        ).toBeVisible();
-        await click(/Undo entry/);
+          page.getByRole("button", { name: /Show and post/ }),
+        ).toHaveCount(0);
         await click(/Check entry/);
+        await expect(
+          page.getByRole("button", { name: /Show and post/ }),
+        ).toBeVisible();
+        await click(/Show and post/);
+        await expect(
+          page.getByText("Worked solution posted", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: /Continue to Event 2/ }),
+        ).toBeVisible();
+      }
+      if (demo || i !== 0) {
+        while (
+          (await page.getByLabel(/Account row/).count()) < e.solution.length
+        )
+          await click(/Add another/);
+        for (const [j, line] of e.solution.entries()) {
+          await page
+            .getByLabel("Account row " + (j + 1))
+            .selectOption(line.account);
+          await page
+            .getByRole("group", { name: `Side row ${j + 1}` })
+            .getByRole("radio", { name: line.side === "credit" ? "CR" : "DR" })
+            .check();
+          await page
+            .getByLabel("Amount row " + (j + 1))
+            .fill(String(line.amount));
+        }
+        await click(/Check entry/);
+        if (i === 0) {
+          await expect(
+            page.locator(".equation-values .delta").first(),
+          ).toBeVisible();
+          await click(/Undo entry/);
+          await click(/Check entry/);
+        }
       }
     } else {
       await click(new RegExp(e.choices[2].title));
@@ -293,6 +308,36 @@ test("instructor hard setting reaches a learner", async ({ request }) => {
   expect(
     makeCase(joined.seed, null, joined.hard ? "hard" : "standard").variants,
   ).toEqual(Array(9).fill(2));
+});
+
+test("a hint and a further attempt precede the worked solution", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Guided tutorial/ }).click();
+  for (const group of await page.locator("fieldset").all())
+    await group.getByRole("radio").first().check();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  for (const account of ["assets", "liabilities", "equity"])
+    await page.getByLabel(`Predict ${account}`).selectOption("increase");
+  await page.getByRole("button", { name: /Check entry/ }).click();
+  await expect(page.getByRole("button", { name: /Show and post/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: /Use a hint/ }).click();
+  await expect(page.getByRole("button", { name: /Show and post/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: /Check entry/ }).click();
+  await page.getByRole("button", { name: /Show and post/ }).click();
+  await expect(
+    page.getByText("Worked solution posted", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".equation-values")).toContainText("₹1,00,000");
+  await page.getByRole("button", { name: /Continue to Event 2/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Capacity has a price" }),
+  ).toBeVisible();
 });
 
 test("student simulation hides answer key and home resumes draft", async ({
