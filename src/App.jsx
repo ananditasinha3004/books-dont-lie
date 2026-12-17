@@ -756,6 +756,9 @@ function Session({ lang }) {
                   {(!event.audit || auditState !== "pending") && (
                     <JournalBuilder
                       t={t}
+                      difficulty={
+                        config.difficulty || (config.hard ? "hard" : "standard")
+                      }
                       key={event.id}
                       accounts={accounts}
                       lines={lines}

@@ -142,6 +142,7 @@ export function JournalBuilder({
   disabled,
   t = (en) => en,
   free = false,
+  difficulty = "standard",
 }) {
   const [prediction, predict] = useState({});
   const update = (index, field, value) =>
@@ -210,7 +211,8 @@ export function JournalBuilder({
             <option value="">Choose an account…</option>
             {accounts.map((account) => (
               <option key={account.name} value={account.name}>
-                {account.name} ({account.plain})
+                {account.name}
+                {difficulty === "hard" ? "" : ` (${account.plain})`}
               </option>
             ))}
           </select>

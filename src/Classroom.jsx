@@ -11,7 +11,7 @@ export async function request(payload) {
 }
 export function Room({ teacher, onJoin, onClose }) {
   const [code, C] = useState(""),
-    [seat, S] = useState(1),
+    [seat, S] = useState(0),
     [secret, K] = useState(""),
     [results, R] = useState(null),
     [error, E] = useState(""),
@@ -29,10 +29,17 @@ export function Room({ teacher, onJoin, onClose }) {
   async function run(action) {
     E("");
     try {
+      const storageKey = `books-class-seat-${code}`;
+      let token = action === "join" ? localStorage.getItem(storageKey) : null;
+      if (action === "join" && !token) {
+        token = crypto.randomUUID();
+        localStorage.setItem(storageKey, token);
+      }
       const data = await request({
         action,
         code,
-        seat,
+        seat: action === "join" ? 0 : seat,
+        token,
         secret,
         support,
         reveal,
@@ -50,7 +57,10 @@ export function Room({ teacher, onJoin, onClose }) {
         setReveal(data.reveal);
         setHard(data.hard);
       }
-      if (action === "join") onJoin({ ...data, code, seat, mode: "Classroom" });
+      if (action === "join") {
+        S(data.seat);
+        onJoin({ ...data, code, mode: "Classroom" });
+      }
     } catch {
       E(
         "Class service unavailable or details incorrect. Check the code and use the classroom server. Offline copies support tutorial and practice.",
@@ -104,9 +114,9 @@ export function Room({ teacher, onJoin, onClose }) {
                 setHard(e.target.value === "hard");
               }}
             >
-              <option value="guided">Foundation · simple settlements</option>
+              <option value="guided">Foundation · simpler event mix</option>
               <option value="standard">Mixed · compound entries</option>
-              <option value="hard">Hard · all advanced variants</option>
+              <option value="hard">Hard · advanced event mix</option>
             </select>
           </label>
           <label>
@@ -175,21 +185,11 @@ export function Room({ teacher, onJoin, onClose }) {
             />
           </label>
         )}
-        <label>
-          Anonymous seat (1–999)
-          <input
-            type="number"
-            min="1"
-            max="999"
-            value={seat || ""}
-            onChange={(e) => S(Number(e.target.value))}
-          />
-        </label>
         {!teacher && (
           <p>
-            Use your assigned seat. On the report page you can share your
-            scores, hint count, errors, decision and feedback with the
-            instructor. Each seat keeps its latest submission.
+            Your anonymous seat is assigned when you join. On the report page
+            you can share your scores, hint count, errors, decision and feedback
+            with the instructor. Each seat keeps its latest submission.
           </p>
         )}
         <button onClick={() => run(teacher ? "dashboard" : "join")}>

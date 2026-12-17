@@ -80,18 +80,28 @@ test("All template combinations retain balance and a soluble cash crisis", () =>
   }
 });
 
-test("Hard difficulty selects advanced templates reproducibly", () => {
-  for (const seed of [0, 1, 17, 4999]) {
-    const result = makeCase(seed, null, "hard");
-    assert.deepEqual(result.variants, Array(9).fill(2));
-    for (const choice of result.events[7].choices) {
-      const states = balances(result.events, result.accounts, choice.id);
+test("Foundation and Hard assign distinct, balanced cases to classroom seats", () => {
+  for (const difficulty of ["guided", "hard"]) {
+    const cases = Array.from({ length: 999 }, (_, i) =>
+      makeCase(seedFor("TEST", i + 1), null, difficulty),
+    );
+    assert.equal(new Set(cases.map((c) => c.variants.join(""))).size, 999);
+    assert.deepEqual(cases[0], makeCase(seedFor("TEST", 1), null, difficulty));
+    for (const scenario of cases) {
       assert.ok(
-        states.every(
-          (s) => s.balanced && Object.values(s.values).every((n) => n >= 0),
-        ),
+        scenario.variants
+          .slice(0, 7)
+          .every((v) => (difficulty === "guided" ? v <= 1 : v >= 1)),
       );
-      assert.ok(states[6].profit > 0);
+      for (const choice of scenario.events[7].choices) {
+        const states = balances(scenario.events, scenario.accounts, choice.id);
+        assert.ok(
+          states.every(
+            (s) => s.balanced && Object.values(s.values).every((n) => n >= 0),
+          ),
+        );
+        assert.ok(states[6].profit > 0);
+      }
     }
   }
 });

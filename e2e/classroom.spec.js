@@ -158,9 +158,8 @@ test("instructor creates a room and reviews submitted class data", async ({
   await student.goto("/");
   await student.getByRole("button", { name: /Join class/ }).click();
   await student.getByLabel("Class code").fill(code);
-  await student.getByLabel(/Anonymous seat/).fill("18");
   await student.getByRole("button", { name: /Join and start/ }).click();
-  const scenario = makeCase(seedFor(code, 18), null, "guided");
+  const scenario = makeCase(seedFor(code, 1), null, "guided");
   await play(student, scenario, false);
   await expect(student.getByText("Review these concepts")).toBeVisible();
   await student.getByRole("button", { name: /Share summary/ }).click();
@@ -285,14 +284,17 @@ test("help panels start closed and previous event preserves current work", async
   );
 });
 
-test("hard practice uses advanced variants", async ({ page }) => {
+test("hard practice uses varied advanced cases", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Practice difficulty").selectOption("hard");
   await page.getByRole("button", { name: "New practice case" }).click();
   for (const group of await page.locator("fieldset").all())
     await group.getByRole("radio").first().check();
   await page.getByRole("button", { name: /Start the simulation/ }).click();
-  await expect(page.locator(".event-story")).toContainText("₹3,000");
+  await expect(page.locator(".event-story")).toBeVisible();
+  await expect(
+    page.getByLabel("Account row 1").locator("option", { hasText: "Cash" }),
+  ).toHaveText("Cash");
 });
 
 test("instructor hard setting reaches a learner", async ({ request }) => {
@@ -306,8 +308,53 @@ test("instructor hard setting reaches a learner", async ({ request }) => {
   ).json();
   expect(joined.hard).toBe(true);
   expect(
-    makeCase(joined.seed, null, joined.hard ? "hard" : "standard").variants,
-  ).toEqual(Array(9).fill(2));
+    makeCase(joined.seed, null, "hard")
+      .variants.slice(0, 7)
+      .every((v) => v >= 1),
+  ).toBe(true);
+});
+
+test("classroom assigns and remembers a distinct seat per learner", async ({
+  request,
+}) => {
+  const room = await (
+    await request.post("/classroom", {
+      data: { action: "create", support: true },
+    })
+  ).json();
+  const first = await (
+    await request.post("/classroom", {
+      data: {
+        action: "join",
+        code: room.code,
+        token: "11111111-1111-4111-8111-111111111111",
+      },
+    })
+  ).json();
+  const same = await (
+    await request.post("/classroom", {
+      data: {
+        action: "join",
+        code: room.code,
+        token: "11111111-1111-4111-8111-111111111111",
+      },
+    })
+  ).json();
+  const second = await (
+    await request.post("/classroom", {
+      data: {
+        action: "join",
+        code: room.code,
+        token: "22222222-2222-4222-8222-222222222222",
+      },
+    })
+  ).json();
+  expect(first.seat).toBe(1);
+  expect(same.seat).toBe(1);
+  expect(second.seat).toBe(2);
+  expect(makeCase(first.seed, null, "guided").variants).not.toEqual(
+    makeCase(second.seed, null, "guided").variants,
+  );
 });
 
 test("a hint and a further attempt precede the worked solution", async ({

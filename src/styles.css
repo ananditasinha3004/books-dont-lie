@@ -1683,6 +1683,36 @@ td {
   gap: 10px;
   flex-wrap: wrap;
 }
+.classroom-entry {
+  width: 100%;
+  padding: 18px;
+  margin: 12px 0;
+  border: 1px solid var(--rule);
+  border-left: 5px solid var(--forest);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.classroom-entry h2 {
+  margin: 0 0 5px;
+  font-size: 18px;
+}
+.classroom-entry p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.classroom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.classroom-actions button:first-child {
+  background: var(--forest);
+  color: white;
+  border-color: var(--forest);
+}
+.dark .classroom-entry {
+  background: #1d352b;
+}
 .tools {
   background: #112f26;
   color: white;
