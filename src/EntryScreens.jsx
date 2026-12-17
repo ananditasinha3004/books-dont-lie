@@ -63,6 +63,21 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
             one attempt.
           </p>
           <div className="modes">
+            <section
+              className="classroom-entry"
+              aria-labelledby="classroom-heading"
+            >
+              <h2 id="classroom-heading">Classroom mode</h2>
+              <p>
+                Join your instructor’s class for your own case and an
+                automatically assigned seat. Instructors can create a class and
+                follow the results.
+              </p>
+              <div className="classroom-actions">
+                <button onClick={() => onStart(null)}>Join a class</button>
+                <button onClick={onInstructor}>Create or manage a class</button>
+              </div>
+            </section>
             <label>
               Practice difficulty{" "}
               <select
@@ -86,8 +101,9 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
               New practice case
             </button>
             <p className="mode-description">
-              A fresh mix of transactions with limited hints. Worked entries
-              appear after two attempts.
+              Foundation has simpler transactions and account explanations; Hard
+              favours compound entries and uses account names only. Each new
+              case has a different event mix.
             </p>
             <button onClick={sandbox}>Free practice sandbox</button>
             {resume && <button onClick={resume}>Resume saved attempt</button>}

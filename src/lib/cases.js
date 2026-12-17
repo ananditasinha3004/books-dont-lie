@@ -4,7 +4,7 @@ import {
   accounts,
 } from "../data/scenario.js";
 import { applyEntry, buildStatements } from "./accounting.js";
-export const version = 4;
+export const version = 5;
 export const money = (n) => "₹" + Math.abs(n).toLocaleString("en-IN");
 export function seedFor(code, seat) {
   let hash = 0;
@@ -33,17 +33,18 @@ export function makeCase(seed = 0, templates = null, difficulty = "standard") {
   chart.find((a) => a.name === "3D Printer").name = equipment;
   machine.solution[0].account = equipment;
   const m = money;
-  // One ternary digit per slot. Guided cases keep simple settlements.
-  const variants = Array.from(
-    { length: 9 },
-    (_, i) =>
-      templates?.[i] ??
-      (difficulty === "guided"
-        ? 0
-        : difficulty === "hard"
-          ? 2
-          : digit(3 ** i, 3)),
-  );
+  // Mixed radix gives each classroom seat a distinct structure. Foundation
+  // favours simpler variants; Hard favours compound and advanced variants.
+  const bases =
+    difficulty === "standard" ? Array(9).fill(3) : [2, 2, 2, 2, 2, 2, 2, 3, 3];
+  let place = 1;
+  const variants = bases.map((base, i) => {
+    const value = Math.floor(seed / place) % base;
+    place *= base;
+    return (
+      templates?.[i] ?? (difficulty === "hard" && i < 7 ? value + 1 : value)
+    );
+  });
   const [fund, equip, buy, sell, lease, consume, collect, wear, terms] =
     variants;
   const dr = (account, amount) => ({ account, amount, side: "debit" });

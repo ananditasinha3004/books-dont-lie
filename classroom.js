@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { makeCase, seedFor } from "./src/lib/cases.js";
 const db = new DatabaseSync(process.env.CLASS_DB || "classes.sqlite");
 db.exec(
-  "CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, secret TEXT, expires INTEGER, support INTEGER); CREATE TABLE IF NOT EXISTS results(code TEXT, seat INTEGER, data TEXT, PRIMARY KEY(code,seat))",
+  "CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, secret TEXT, expires INTEGER, support INTEGER); CREATE TABLE IF NOT EXISTS results(code TEXT, seat INTEGER, data TEXT, PRIMARY KEY(code,seat)); CREATE TABLE IF NOT EXISTS seats(code TEXT, seat INTEGER, token TEXT, PRIMARY KEY(code,seat), UNIQUE(code,token))",
 );
 // Bound memory and use socket addresses, never untrusted forwarded headers.
 const buckets = new Map();
@@ -35,10 +35,11 @@ export async function classroom(req, res, next) {
       input += chunk;
       if (input.length > 16000) throw Error();
     }
-    const { action, code, secret, seat, record, support, reveal, hard } =
+    let { action, code, secret, seat, token, record, support, reveal, hard } =
       JSON.parse(input);
     db.prepare("DELETE FROM rooms WHERE expires < ?").run(Date.now());
     db.exec("DELETE FROM results WHERE code NOT IN (SELECT code FROM rooms)");
+    db.exec("DELETE FROM seats WHERE code NOT IN (SELECT code FROM rooms)");
     if (action === "create") {
       const key = randomBytes(18).toString("hex"),
         room = randomBytes(4).toString("hex").toUpperCase();
@@ -62,9 +63,31 @@ export async function classroom(req, res, next) {
           .all(code)
           .map((r) => JSON.parse(r.data)),
       });
+    if (action === "join" && !seat) {
+      if (typeof token !== "string" || !/^[0-9a-f-]{36}$/.test(token))
+        throw Error();
+      const prior = db
+        .prepare("SELECT seat FROM seats WHERE code=? AND token=?")
+        .get(code, token);
+      if (prior) seat = prior.seat;
+      else {
+        const used = new Set(
+          db
+            .prepare("SELECT seat FROM seats WHERE code=?")
+            .all(code)
+            .map((r) => r.seat),
+        );
+        seat = Array.from({ length: 999 }, (_, i) => i + 1).find(
+          (n) => !used.has(n),
+        );
+        if (!seat) throw Error();
+        db.prepare("INSERT INTO seats VALUES (?,?,?)").run(code, seat, token);
+      }
+    }
     if (!Number.isInteger(seat) || seat < 1 || seat > 999) throw Error();
     if (action === "join")
       return send({
+        seat,
         seed: seedFor(code, seat),
         support: Boolean(row.support & 1),
         reveal: Boolean(row.support & 2),
