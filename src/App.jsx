@@ -4,10 +4,8 @@ import {
   makeSessionId,
   TOTAL_HINTS,
   MiniMark,
-  InstructorButton,
 } from "./shared";
 import { Completion } from "./Report";
-import { InstructorMode } from "./InstructorMode";
 import {
   Sandbox,
   JournalBuilder,
@@ -111,7 +109,7 @@ export default function App() {
   );
 }
 function Session({ lang }) {
-  const [saved] = useState(() => {
+  const [saved, setSaved] = useState(() => {
     try {
       const data = JSON.parse(localStorage.getItem("active-v4"));
       return data?.version === version &&
@@ -150,7 +148,6 @@ function Session({ lang }) {
   const [sandbox, openSandbox] = useState(false),
     [shown, show] = useState(false),
     [previous, remember] = useState(null);
-  const [showInstructor, setShowInstructor] = useState(false);
   const [sessionId, setSession] = useState(makeSessionId);
   const [startedAt, setStart] = useState(() => new Date().toISOString());
   const [completedAt, setCompletedAt] = useState(null);
@@ -287,9 +284,15 @@ function Session({ lang }) {
       />
     );
 
-  const modal = showInstructor && (
-    <InstructorMode events={events} onClose={() => setShowInstructor(false)} />
-  );
+  function goHome() {
+    try {
+      setSaved(JSON.parse(localStorage.getItem("active-v4")));
+    } catch {
+      setSaved(null);
+    }
+    setReviewIndex(null);
+    setPhase("welcome");
+  }
   if (phase === "welcome")
     return (
       <>
@@ -300,7 +303,6 @@ function Session({ lang }) {
           onStart={begin}
           onInstructor={() => setRoom("teacher")}
         />
-        {modal}
       </>
     );
   if (phase === "pretest")
@@ -321,7 +323,6 @@ function Session({ lang }) {
             setPhase("simulation");
           }}
         />
-        {modal}
       </>
     );
   if (phase === "posttest")
@@ -342,7 +343,6 @@ function Session({ lang }) {
             setPhase("completion");
           }}
         />
-        {modal}
       </>
     );
   if (phase === "completion")
@@ -356,9 +356,8 @@ function Session({ lang }) {
           statements={statements}
           record={record}
           onReplay={() => window.location.reload()}
-          onInstructor={() => setShowInstructor(true)}
+          onInstructor={() => setRoom("teacher")}
         />
-        {modal}
       </>
     );
 
@@ -574,9 +573,9 @@ function Session({ lang }) {
                 New case
               </button>
             )}
-            {config.mode === "Tutorial" && (
-              <InstructorButton onClick={() => setShowInstructor(true)} />
-            )}
+            <button className="page-back" onClick={goHome}>
+              ⌂ Home · save progress
+            </button>
             <div className="hint-balance" role="status">
               <small>HINTS LEFT</small>
               <b>
@@ -634,6 +633,19 @@ function Session({ lang }) {
                   {event[lang] || event.story}
                 </span>
               </p>
+              {config.mode === "Tutorial" && (
+                <div className="tutorial-cue">
+                  <b>Guided tutorial · Step {eventIndex + 1}</b>
+                  <p>
+                    {event.hints?.[0] ||
+                      "Compare available cash with the bills due."}
+                  </p>
+                  <small>
+                    This walkthrough uses a fixed case. Practice gives you a
+                    fresh mix of transactions.
+                  </small>
+                </div>
+              )}
               {warning && <p role="alert">{warning}</p>}
               <Guide
                 key={event.id}
@@ -715,7 +727,7 @@ function Session({ lang }) {
                 </>
               )}
               {!complete &&
-                attempts >= 2 &&
+                attempts >= (config.mode === "Tutorial" ? 1 : 2) &&
                 (config.mode !== "Classroom" || config.reveal) && (
                   <div className="assist">
                     <button onClick={() => show(true)}>
@@ -783,7 +795,6 @@ function Session({ lang }) {
           />
         </main>
       </div>
-      {modal}
     </>
   );
 }

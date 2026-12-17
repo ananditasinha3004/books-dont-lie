@@ -294,3 +294,42 @@ test("instructor hard setting reaches a learner", async ({ request }) => {
     makeCase(joined.seed, null, joined.hard ? "hard" : "standard").variants,
   ).toEqual(Array(9).fill(2));
 });
+
+test("student simulation hides answer key and home resumes draft", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Guided tutorial/ }).click();
+  for (const group of await page.locator("fieldset").all())
+    await group.getByRole("radio").first().check();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await expect(page.getByText(/Guided tutorial · Step 1/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Instructor mode/ }),
+  ).toHaveCount(0);
+  await page.getByLabel("Account row 1").selectOption("Cash");
+  await page.getByRole("button", { name: /Home · save progress/ }).click();
+  await expect(
+    page.getByRole("button", { name: /Resume saved attempt/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Resume saved attempt/ }).click();
+  await expect(page.getByLabel("Account row 1")).toHaveValue("Cash");
+});
+
+test("offline classroom explains the server requirement", async ({ page }) => {
+  await page.goto(`file://${process.cwd()}/dist/index.html`);
+  await page
+    .getByRole("button", { name: /Instructor mode/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Classroom needs the local server" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create a new class" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to home" }).click();
+  await expect(
+    page.getByRole("button", { name: /Guided tutorial/ }),
+  ).toBeVisible();
+});
