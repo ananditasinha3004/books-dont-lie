@@ -2274,3 +2274,61 @@ summary {
   max-width: 100%;
   padding: 8px;
 }
+
+/* PrintForge case desk */
+.case-desk .workspace {
+  width: min(1540px, 96vw);
+  grid-template-columns: 190px minmax(0, 1fr) minmax(318px, 27%);
+  gap: 20px;
+  margin: 22px auto;
+  padding-bottom: 48px;
+}
+.case-desk .event-panel {padding: clamp(20px, 2.3vw, 40px)}
+.case-desk .event-panel > h1, .case-index h2, .case-record h2 {
+  font: normal clamp(32px, 3.2vw, 56px)/1.05 Georgia, serif;
+  letter-spacing: -.04em;
+  margin: 20px 0;
+  color: var(--ink);
+}
+.case-index {position: sticky;top: 16px;max-height: calc(100vh - 32px);overflow:auto}
+.case-index h2,.case-record h2 {font-size:28px;margin: 8px 0 16px}
+.case-index ol {list-style:none;margin:0;padding:0}
+.case-index button {
+  display:block;width:100%;padding:12px;text-align:left;
+  border:0;border-top:1px solid var(--rule);background:transparent;
+  color:var(--ink);font:600 14px/1.35 system-ui;
+}
+.case-index button:disabled {opacity:.54;cursor:default}
+.case-index button:enabled:hover {text-decoration:underline}
+.case-index button[aria-current] {background:var(--forest);color: white;box-shadow:inset 4px 0 var(--orange)}
+.case-index small,.case-caption,.case-source header {
+  font: 11px/1.5 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;
+}
+.case-index small {display:block;margin-bottom:4px}
+.case-caption,.case-source header {display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.case-caption span {letter-spacing:0;text-transform:none}
+.case-source {padding:18px 20px;border:1px solid var(--rule);border-left:3px solid var(--orange);margin-bottom:18px;background:color-mix(in srgb,var(--ink) 3%,var(--paper))}
+.case-source header {border-bottom:1px dashed var(--rule);padding-bottom:10px}
+.case-source p {font: 20px/1.45 Georgia,serif;margin:14px 0}
+.case-source label {display:block;font:bold 13px system-ui}
+.case-source textarea {display:block;width:100%;margin-top:6px;padding:0;border:0;resize:vertical;font:15px/26px system-ui;color:var(--ink);background:repeating-linear-gradient(transparent 0 25px,var(--rule) 25px 26px)}
+.case-desk .journal-row select,.case-desk .journal-row input {min-width:0}
+.case-desk .books-panel {max-height:calc(100vh - 36px);overflow:auto}
+.case-record {margin:28px 0}
+.case-record details {border-top:1px solid var(--rule);padding:12px 0}
+.case-record summary {cursor:pointer;font-weight:600}
+.case-record blockquote {white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;padding-left:14px;border-left:3px solid var(--orange)}
+.resume-case {display:block;margin:15px 0;padding:12px 0;background:none;color:var(--ink);border:0;border-bottom:2px solid var(--orange);font-weight:bold}
+@media(max-width:1230px){
+ .case-desk .workspace {grid-template-columns:minmax(0,1fr) 325px}
+ .case-index {position:static;grid-column:1/-1;max-height:none}
+ .case-index ol {display:flex;overflow-x:auto}
+ .case-index button {width:172px;min-height:76px;border-right:1px solid var(--rule)}
+ .case-index h2 {font-size:22px;margin:0 0 8px}
+}
+@media(max-width:980px){
+ .case-desk .workspace {grid-template-columns:minmax(0,1fr);gap:12px}
+ .case-desk .books-panel {position:static;max-height:none}
+ .case-desk .event-panel {padding:16px}
+ .case-source {padding:12px}
+}

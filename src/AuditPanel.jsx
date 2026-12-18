@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { compareAudit, reasons } from "./lib/audits";
 import { totalBySide } from "./lib/accounting";
 import { money } from "./shared";
@@ -30,6 +30,7 @@ export function AuditPanel({
   audit,
   auditState,
   onDecision,
+  saveDraft,
   ledger,
   accounts,
   commitFirst,
@@ -42,6 +43,16 @@ export function AuditPanel({
   const [confidence, setConfidence] = useState(evidence?.confidence || "");
   const [reason, explain] = useState(evidence?.reason || "");
   const [comparison, setComparison] = useState(evidence?.comparison || null);
+  useEffect(() => {
+    if (auditState === "pending")
+      saveDraft?.({
+        initialEntry: initial,
+        lines: marked,
+        category,
+        confidence,
+        reason,
+      });
+  }, [auditState, initial, marked, category, confidence, reason, saveDraft]);
   if (commitFirst && !initial && auditState === "pending") {
     const issue = draftIssue(lines);
     return (

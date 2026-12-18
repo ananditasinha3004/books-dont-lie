@@ -1,3 +1,4 @@
+import { CaseRecord } from "./CaseFile";
 import { AuditResults } from "./AuditResults";
 import { useState } from "react";
 import { money, TOTAL_HINTS, InstructorButton } from "./shared";
@@ -59,6 +60,7 @@ export function Completion({
   postAnswers,
   statements,
   record,
+  notes,
   onReplay,
   onInstructor,
 }) {
@@ -80,9 +82,16 @@ export function Completion({
           )}
         </div>
         <h1>
-          You made the invisible <em>visible.</em>
+          {scenario.company} <em>debrief</em>
         </h1>
         <p>Download your report before leaving. Sharing is optional.</p>
+        {config.mode === "Tutorial" && (
+          <CaseRecord
+            events={scenario.events}
+            log={record.events}
+            notes={notes}
+          />
+        )}
         <div className="completion-metrics">
           <div>
             <small>PRE-TEST</small>

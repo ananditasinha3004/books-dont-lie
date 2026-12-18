@@ -7,7 +7,14 @@ function InstructorButton({ onClick }) {
     </button>
   );
 }
-export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
+export function Welcome({
+  onStart,
+  onInstructor,
+  resume,
+  finished,
+  lang,
+  sandbox,
+}) {
   const [difficulty, setDifficulty] = useState("standard");
   const t = (en, hi, h) => (lang === "hi" ? hi : lang === "hinglish" ? h : en);
   return (
@@ -43,6 +50,11 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
               "Pehli baar? Guided tutorial se shuru karo. Pehli deposit se cash crisis tak har transaction samjho.",
             )}
           </p>
+          {resume && (
+            <button className="resume-case" onClick={resume}>
+              {finished ? "Reopen saved report" : "Resume saved attempt"} →
+            </button>
+          )}
           <div className="starting-hints">
             <small>SHARED ACROSS THE CASE</small>
             <strong>{TOTAL_HINTS} hints</strong>
@@ -59,8 +71,8 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
             <span>→</span>
           </button>
           <p className="mode-description">
-            A fixed walkthrough with free step cues. Worked entries appear after
-            one attempt.
+            Open the PrintForge case file. Review evidence, keep notes and post
+            entries across 35 business days.
           </p>
           <div className="modes">
             <section
@@ -106,7 +118,6 @@ export function Welcome({ onStart, onInstructor, resume, lang, sandbox }) {
               case has a different event mix.
             </p>
             <button onClick={sandbox}>Free practice sandbox</button>
-            {resume && <button onClick={resume}>Resume saved attempt</button>}
           </div>
           <div className="session-meta">
             <span>

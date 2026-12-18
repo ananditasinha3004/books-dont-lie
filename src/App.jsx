@@ -1,3 +1,4 @@
+import { CaseIndex, Evidence } from "./CaseFile";
 import { AuditPanel } from "./AuditPanel";
 import { auditRecord } from "./lib/audits";
 import {
@@ -59,6 +60,7 @@ export default function App() {
     }
   }
   const lang = "en";
+  const [generation, restart] = useState(0);
   const [dark, D] = useState(() => pref("theme") === "dark");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -78,7 +80,8 @@ export default function App() {
       }[e.code];
       if (selector) {
         e.preventDefault();
-        document.querySelector(selector)?.click();
+        const target = document.querySelector(selector);
+        if (!target?.closest("[hidden]")) target?.click();
       }
     }
     window.addEventListener("keydown", key);
@@ -105,12 +108,16 @@ export default function App() {
           </p>
         </details>
       </nav>
-      <Session lang={lang} />
+      <Session
+        key={generation}
+        lang={lang}
+        home={() => restart(generation + 1)}
+      />
     </>
   );
 }
-function Session({ lang }) {
-  const [saved, setSaved] = useState(() => {
+function Session({ lang, home }) {
+  const [saved] = useState(() => {
     try {
       const data = JSON.parse(localStorage.getItem("active-v6"));
       return data?.version === version &&
@@ -168,6 +175,10 @@ function Session({ lang }) {
   const [errors, setErrors] = useState({});
   const [eventLog, setEventLog] = useState([]);
   const [activeTab, setActiveTab] = useState("statements");
+  const [notes, setNotes] = useState({});
+  const [prediction, predict] = useState({});
+  const tutorial = config.mode === "Tutorial";
+  const selected = reviewIndex ?? eventIndex;
   const event = events[eventIndex];
   const statements = useMemo(
     () => buildStatements(ledger, accounts),
@@ -207,7 +218,7 @@ function Session({ lang }) {
   useEffect(() => {
     if (phase === "welcome") return;
     try {
-      if (phase === "completion") {
+      if (phase === "completion" && !tutorial) {
         localStorage.removeItem("active-v6");
         return;
       }
@@ -215,6 +226,12 @@ function Session({ lang }) {
         "active-v6",
         JSON.stringify({
           version,
+          notes,
+          prediction,
+          activeTab,
+          reviewIndex,
+          completedAt,
+          elapsed: Date.now() - since,
           config,
           phase,
           sessionId,
@@ -244,8 +261,14 @@ function Session({ lang }) {
   });
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [phase, eventIndex]);
+  }, [phase, eventIndex, reviewIndex]);
   function resume() {
+    setNotes(saved.notes ?? {});
+    predict(saved.prediction ?? {});
+    setActiveTab(saved.activeTab ?? "statements");
+    setReviewIndex(saved.reviewIndex ?? null);
+    setCompletedAt(saved.completedAt ?? null);
+    startClock(Date.now() - (saved.elapsed ?? 0));
     configure(saved.config);
     setSession(saved.sessionId);
     setStart(saved.startedAt);
@@ -270,7 +293,15 @@ function Session({ lang }) {
   }
   function begin(c) {
     if (!c) return setRoom("student");
-    if (saved && !confirm("Replace your unfinished attempt?")) return;
+    if (
+      saved &&
+      !confirm(
+        saved.phase === "completion"
+          ? "Replace the saved report and notes?"
+          : "Replace your unfinished attempt?",
+      )
+    )
+      return;
     configure(c);
     setReviewIndex(null);
     setRoom(null);
@@ -289,13 +320,9 @@ function Session({ lang }) {
     );
 
   function goHome() {
-    try {
-      setSaved(JSON.parse(localStorage.getItem("active-v6")));
-    } catch {
-      setSaved(null);
-    }
-    setReviewIndex(null);
-    setPhase("welcome");
+    if (warning && !confirm("Saving failed. Leave and lose unsaved changes?"))
+      return;
+    home();
   }
   if (phase === "welcome")
     return (
@@ -304,6 +331,7 @@ function Session({ lang }) {
           lang={lang}
           sandbox={() => openSandbox(true)}
           resume={saved ? resume : null}
+          finished={saved?.phase === "completion"}
           onStart={begin}
           onInstructor={() => setRoom("teacher")}
         />
@@ -312,7 +340,7 @@ function Session({ lang }) {
   if (phase === "pretest")
     return (
       <>
-        <button className="page-back" onClick={() => setPhase("welcome")}>
+        <button className="page-back" onClick={goHome}>
           ← Back to home
         </button>
         <Assessment
@@ -358,8 +386,9 @@ function Session({ lang }) {
         <Completion
           {...{ scenario, config, postAnswers }}
           statements={statements}
+          notes={notes}
           record={record}
-          onReplay={() => window.location.reload()}
+          onReplay={goHome}
           onInstructor={() => setRoom("teacher")}
         />
       </>
@@ -459,6 +488,7 @@ function Session({ lang }) {
       setPhase("posttest");
       return;
     }
+    predict({});
     setEventIndex((current) => current + 1);
     setLines([blankLine(), blankLine()]);
     setResult(null);
@@ -558,7 +588,7 @@ function Session({ lang }) {
 
   return (
     <>
-      <div className="app-shell">
+      <div className={tutorial ? "app-shell case-desk" : "app-shell"}>
         <header className="topbar">
           <div className="brand">
             <button
@@ -618,6 +648,7 @@ function Session({ lang }) {
                     setErrors({});
                     setPreAnswers({});
                     setPostAnswers({});
+                    predict({});
                     setEventIndex(0);
                     setLines([blankLine(), blankLine()]);
                     setResult(null);
@@ -648,18 +679,50 @@ function Session({ lang }) {
         </header>
         <EquationBar before={before} statements={statements} />
         <main className="workspace">
+          {tutorial && (
+            <CaseIndex
+              events={events}
+              current={eventIndex}
+              selected={selected}
+              select={setReviewIndex}
+              notes={notes}
+              complete={complete}
+            />
+          )}
           <section className="event-panel">
+            {tutorial && (
+              <>
+                <div className="case-caption">
+                  Guided tutorial · Step {selected + 1}{" "}
+                  <span>{warning || "Autosave on this device"}</span>
+                </div>
+                <h1>{events[selected].title}</h1>
+                <Evidence
+                  item={events[selected]}
+                  notes={notes}
+                  setNotes={setNotes}
+                  company={scenario.company}
+                />
+              </>
+            )}
             {reviewIndex !== null && (
               <section
                 className="previous-event"
                 aria-label="Previous event review"
               >
                 <p>
+                  {tutorial && <strong>{events[reviewIndex].title} · </strong>}
                   Reviewing event {reviewIndex + 1} of {events.length}. Your
                   current entry and books are saved.
                 </p>
-                <h1>{events[reviewIndex].title}</h1>
-                <p>{events[reviewIndex][lang] || events[reviewIndex].story}</p>
+                {!tutorial && (
+                  <>
+                    <h1>{events[reviewIndex].title}</h1>
+                    <p>
+                      {events[reviewIndex][lang] || events[reviewIndex].story}
+                    </p>
+                  </>
+                )}
                 {events[reviewIndex].solution?.map((line, i) => (
                   <p key={i}>
                     {line.side.toUpperCase()} · {line.account} ·{" "}
@@ -682,31 +745,22 @@ function Session({ lang }) {
               </section>
             )}
             <div hidden={reviewIndex !== null}>
-              <div className="event-meta">
-                <span>
-                  EVENT {eventIndex + 1} OF {events.length}
-                </span>
-                <span>BUSINESS DAY {event.day}</span>
-                <span>{event.tag.toUpperCase()}</span>
-              </div>
-              <h1>{event.title}</h1>
-              <p className="event-story">
-                <span lang={lang === "hi" ? "hi" : "en"}>
-                  {event[lang] || event.story}
-                </span>
-              </p>
-              {config.mode === "Tutorial" && (
-                <div className="tutorial-cue">
-                  <b>Guided tutorial · Step {eventIndex + 1}</b>
-                  <p>
-                    Read the event, predict what changes, and try the entry. Use
-                    a hint if you get stuck.
+              {!tutorial && (
+                <>
+                  <div className="event-meta">
+                    <span>
+                      EVENT {eventIndex + 1} OF {events.length}
+                    </span>
+                    <span>BUSINESS DAY {event.day}</span>
+                    <span>{event.tag.toUpperCase()}</span>
+                  </div>
+                  <h1>{event.title}</h1>
+                  <p className="event-story">
+                    <span lang={lang === "hi" ? "hi" : "en"}>
+                      {event[lang] || event.story}
+                    </span>
                   </p>
-                  <small>
-                    This walkthrough uses a fixed case. Practice gives you a
-                    fresh mix of transactions.
-                  </small>
-                </div>
+                </>
               )}
               {warning && <p role="alert">{warning}</p>}
               <Guide
@@ -720,7 +774,7 @@ function Session({ lang }) {
                   config,
                 }}
               />
-              {event.solution && (
+              {!tutorial && event.solution && (
                 <div className="single-event-note">
                   <b>One event at a time.</b>
                   <span>
@@ -757,6 +811,7 @@ function Session({ lang }) {
                       evidence={auditEvidence}
                       audit={event.audit}
                       auditState={auditState}
+                      saveDraft={setAuditEvidence}
                       onDecision={decideAudit}
                       ledger={result?.correct && previous ? previous : ledger}
                       accounts={accounts}
@@ -783,6 +838,8 @@ function Session({ lang }) {
                       accounts={accounts}
                       lines={lines}
                       setLines={setLines}
+                      prediction={prediction}
+                      predict={predict}
                       onCheck={check}
                       disabled={result?.correct}
                     />
