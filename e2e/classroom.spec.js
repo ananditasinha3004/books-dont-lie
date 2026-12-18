@@ -1,7 +1,7 @@
 import { reasonFor } from "../src/lib/audits.js";
 import { test, expect } from "@playwright/test";
 import { makeCase, seedFor, balances } from "../src/lib/cases.js";
-async function play(page, scenario, demo) {
+async function play(page, scenario, demo, commitFirst = false) {
   const click = (name) => page.getByRole("button", { name }).click();
   async function quiz(kind) {
     for (const [i, q] of scenario.assessments[kind].entries()) {
@@ -32,13 +32,32 @@ async function play(page, scenario, demo) {
       const commit = page.getByRole("button", {
         name: "Save my entry and reveal advisor",
       });
-      if (await commit.isVisible()) {
+      if (commitFirst) {
+        await expect(commit).toBeDisabled();
+        const equation = page.locator(".equation-values strong");
+        const before = await equation.allTextContents();
         await expect(page.getByText(/Stated confidence/)).toHaveCount(0);
         await page.getByLabel("Account row 1").selectOption("Cash");
         await page.getByLabel("Account row 2").selectOption("Owner Capital");
         await page.getByLabel("Amount row 1").fill("100");
         await page.getByLabel("Amount row 2").fill("100");
+        await expect(commit).toBeDisabled();
+        await page
+          .getByRole("group", { name: "Side row 2" })
+          .getByRole("radio", { name: "CR" })
+          .check();
+        await page.getByLabel("Amount row 2").fill("90");
+        await expect(commit).toBeDisabled();
+        await expect(page.locator("#draft-feedback")).toContainText("₹10");
+        await expect(page.getByText(/Stated confidence/)).toHaveCount(0);
+        await page.getByLabel("Amount row 2").fill("100");
         await commit.click();
+        await expect(
+          page.getByText(
+            "Stated confidence " + e.audit.claimedConfidence + "%",
+          ),
+        ).toBeVisible();
+        expect(await equation.allTextContents()).toEqual(before);
       }
       for (const line of e.audit.flawedLines)
         await page
@@ -155,7 +174,7 @@ test("classroom keys and optional reporting", async ({ request }) => {
 
 test("instructor creates a room and reviews submitted class data", async ({
   page,
-  request,
+  browser,
 }) => {
   await page.goto("/");
   await page
@@ -172,16 +191,17 @@ test("instructor creates a room and reviews submitted class data", async ({
   await expect(page.locator(".worksheet")).toBeVisible();
   await expect(page.getByLabel("Private instructor key")).toBeHidden();
   await page.emulateMedia({ media: "screen" });
-  const student = await page.context().newPage();
+  const student = await browser.newPage({ viewport: page.viewportSize() });
   await student.goto("/");
   await student.getByRole("button", { name: /Join class/ }).click();
   await student.getByLabel("Class code").fill(code);
   await student.getByRole("button", { name: /Join and start/ }).click();
   const scenario = makeCase(seedFor(code, 1), null, "guided");
-  await play(student, scenario, false);
+  await play(student, scenario, false, true);
   await expect(student.getByText("Review these concepts")).toBeVisible();
   await student.getByRole("button", { name: /Share summary/ }).click();
   await expect(student.getByText("Shared with your instructor.")).toBeVisible();
+  await student.close();
   await page.getByRole("button", { name: /Open or refresh dashboard/ }).click();
   await expect(
     page.getByRole("region", { name: "Class summary" }),

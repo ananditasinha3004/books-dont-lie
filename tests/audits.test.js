@@ -11,6 +11,8 @@ import {
 test("5000 seeded cases have deterministic mixed verdicts, matching lines and seeded amounts", () => {
   const types = new Set(),
     correctSlots = new Set();
+  const ratings = { correct: new Set(), flawed: new Set() };
+  let higherCorrect = 0;
   for (let i = 0; i < 5000; i++) {
     const seed = (i * 7919) % 1000000;
     const c = makeCase(seed),
@@ -19,6 +21,11 @@ test("5000 seeded cases have deterministic mixed verdicts, matching lines and se
     const audits = c.events.filter((e) => e.audit);
     assert.equal(audits.length, 2);
     assert.equal(audits.filter((e) => e.audit.valid).length, 1);
+    if (
+      audits.find((e) => e.audit.valid).audit.claimedConfidence >
+      audits.find((e) => !e.audit.valid).audit.claimedConfidence
+    )
+      higherCorrect++;
     assert.equal(
       new Set(
         audits.filter((e) => !e.audit.valid).map((e) => e.audit.errorType),
@@ -27,6 +34,7 @@ test("5000 seeded cases have deterministic mixed verdicts, matching lines and se
     );
     for (const e of audits) {
       const a = e.audit;
+      ratings[a.verdict].add(a.claimedConfidence);
       assert.equal(entriesMatch(a.proposal, e.solution), a.valid);
       assert.deepEqual(
         a.flawedLines,
@@ -57,6 +65,15 @@ test("5000 seeded cases have deterministic mixed verdicts, matching lines and se
     }
   }
   assert.equal(types.size, 5);
+  for (const values of Object.values(ratings))
+    assert.deepEqual(
+      values,
+      new Set(Array.from({ length: 45 }, (_, i) => 55 + i)),
+    );
+  assert.ok(
+    higherCorrect > 2200 && higherCorrect < 2700,
+    String(higherCorrect),
+  );
   assert.ok(correctSlots.size >= 3);
 });
 test("audit outcomes, rates and server validation derive correctness", () => {

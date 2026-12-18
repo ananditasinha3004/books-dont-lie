@@ -1,5 +1,29 @@
 import { useState } from "react";
 import { compareAudit, reasons } from "./lib/audits";
+import { totalBySide } from "./lib/accounting";
+import { money } from "./shared";
+
+function draftIssue(lines) {
+  if (
+    lines.some(
+      (l) =>
+        !l.account ||
+        !Number.isSafeInteger(Number(l.amount)) ||
+        Number(l.amount) <= 0,
+    )
+  )
+    return "Choose an account and enter a positive whole rupee amount on every row.";
+  if (new Set(lines.map((l) => l.account)).size !== lines.length)
+    return "Use one row per account.";
+  const debit = totalBySide(lines, "debit");
+  const credit = totalBySide(lines, "credit");
+  if (!debit || !credit) return "Include both a debit and a credit.";
+  if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit))
+    return "Check the amounts. The total is too large.";
+  if (debit !== credit)
+    return `${debit > credit ? "Debits" : "Credits"} exceed ${debit > credit ? "credits" : "debits"} by ${money(debit - credit)}.`;
+  return "";
+}
 export function AuditPanel({
   event,
   evidence,
@@ -18,7 +42,8 @@ export function AuditPanel({
   const [confidence, setConfidence] = useState(evidence?.confidence || "");
   const [reason, explain] = useState(evidence?.reason || "");
   const [comparison, setComparison] = useState(evidence?.comparison || null);
-  if (commitFirst && !initial && auditState === "pending")
+  if (commitFirst && !initial && auditState === "pending") {
+    const issue = draftIssue(lines);
     return (
       <section className="audit-card">
         <h3>Commit your entry first</h3>
@@ -27,14 +52,20 @@ export function AuditPanel({
           post to the books.
         </p>
         {children}
+        <p id="draft-feedback" aria-live="polite">
+          {issue ||
+            "Your draft balances. You can now review the advisor’s entry."}
+        </p>
         <button
-          disabled={lines.some((l) => !l.account || !(Number(l.amount) > 0))}
+          aria-describedby="draft-feedback"
+          disabled={Boolean(issue)}
           onClick={() => setInitial(structuredClone(lines))}
         >
           Save my entry and reveal advisor
         </button>
       </section>
     );
+  }
   const decide = (decision) => {
     setComparison(
       compareAudit(ledger, accounts, audit.proposal, event.solution),

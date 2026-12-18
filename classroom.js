@@ -126,7 +126,7 @@ export async function classroom(req, res, next) {
       const auditRecords =
         record.audits === undefined
           ? []
-          : validateAuditRecords(record.audits, scenario.events);
+          : validateAuditRecords(record.audits, scenario.events, scenario.seed);
       if (!scenario.events[7].choices.some((x) => x.id === crisisChoice))
         throw Error();
       const audits = Array.isArray(record.events)

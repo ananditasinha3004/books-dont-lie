@@ -120,6 +120,14 @@ export function auditBank({
     ),
   ];
 }
+// Mix the case seed and event position so neighbouring seats get different
+// draws from the same distribution, independent of the advisor's verdict.
+function confidenceFor(seed, slot) {
+  let x = (seed * 16 + slot + 1) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+  return 55 + (((x ^ (x >>> 16)) >>> 0) % 45);
+}
 export function assignAudits(context) {
   const bank = auditBank(context);
   const selected = [
@@ -127,9 +135,7 @@ export function assignAudits(context) {
     bank[5 + (Math.floor(context.seed / 5) % 3)],
   ];
   for (const { event, audit } of selected) {
-    audit.claimedConfidence = audit.valid
-      ? 55 + (context.seed % 31)
-      : 90 + (context.seed % 10);
+    audit.claimedConfidence = confidenceFor(context.seed, audit.slot);
     let ledger = {};
     for (const prior of context.events.slice(0, audit.slot))
       if (prior.solution) ledger = applyEntry(ledger, prior.solution);
@@ -207,12 +213,14 @@ export function auditSummary(audits) {
   }
   return counts;
 }
-export function validateAuditRecords(records, events) {
+export function validateAuditRecords(records, events, seed) {
   if (!Array.isArray(records) || records.length > 2)
     throw Error("Invalid audits");
   const seen = new Set();
   return records.map((r) => {
     const a = events.find((e) => e.audit?.id === r.id)?.audit;
+    // An unfinished attempt may contain a rating shown before the update.
+    const previousRating = a?.valid ? 55 + (seed % 31) : 90 + (seed % 10);
     if (
       !a ||
       seen.has(r.id) ||
@@ -226,14 +234,19 @@ export function validateAuditRecords(records, events) {
       ) ||
       r.verdict !== a.verdict ||
       r.errorType !== a.errorType ||
-      r.claimedConfidence !== a.claimedConfidence
+      (r.claimedConfidence !== a.claimedConfidence &&
+        r.claimedConfidence !== previousRating)
     )
       throw Error("Invalid audit");
     seen.add(r.id);
-    return auditRecord(a, r.decision, {
-      lines: r.linesMarked,
-      category: r.reason,
-      confidence: r.learnerConfidence,
-    });
+    return auditRecord(
+      { ...a, claimedConfidence: r.claimedConfidence },
+      r.decision,
+      {
+        lines: r.linesMarked,
+        category: r.reason,
+        confidence: r.learnerConfidence,
+      },
+    );
   });
 }
