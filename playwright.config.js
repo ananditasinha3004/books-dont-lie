@@ -7,7 +7,12 @@ export default {
   webServer: {
     command: "npm start",
     url: "http://127.0.0.1:5192",
-    env: { CLASS_DB: ":memory:", HOST: "127.0.0.1", PORT: "5192" },
+    env: {
+      CLASS_DB: ":memory:",
+      DATABASE_URL: process.env.TEST_DATABASE_URL || "",
+      HOST: "127.0.0.1",
+      PORT: "5192",
+    },
   },
   projects: [
     { name: "desktop", use: { channel: "chrome" } },

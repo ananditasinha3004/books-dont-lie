@@ -2,7 +2,7 @@
 
 Can a profitable business run out of cash? Follow a small business through 35 days, from the owner’s first deposit to a customer’s final payment. Record eight journal entries in Indian rupees, review two advisor proposals and decide what to do when the bills come due.
 
-**9 events · 35–45 minutes · 3 shared hints · React, Vite and SQLite**
+**9 events · 35–45 minutes · 3 shared hints · React, Vite and PostgreSQL/SQLite**
 
 ![Books Don’t Lie home page with the guided tutorial, classroom controls and practice options](docs/home.png)
 
@@ -49,7 +49,7 @@ See the [audit bank and teaching notes](docs/audit-error-bank.md) and [learner t
 
 The browser keeps one unfinished attempt until completion, replacement or clearing site data. Reports can be downloaded locally. Optional classroom submissions include scores, hints, error counts, audit choices and ratings, the crisis decision and optional feedback. Written audit evidence and initial drafts stay out of the class summary.
 
-SQLite stores the latest submission per seat in `classes.sqlite`. Classes expire after seven days and are purged on subsequent requests. The app asks for no names, though instructors may recognise seat numbers. Use it for formative practice. Anyone with the code can join. The server checks a browser token before accepting a report for that seat. The answer logic is public. Scores are descriptive. Case equivalence and learning gains have yet to be established in a learner study.
+The database stores the latest submission per seat: PostgreSQL when `DATABASE_URL` is set, or local SQLite in `classes.sqlite` otherwise. Classes expire after seven days and are purged on subsequent requests. The app asks for no names, though instructors may recognise seat numbers. Use it for formative practice. Anyone with the code can join. The server checks a browser token before accepting a report for that seat. The answer logic is public. Scores are descriptive. Case equivalence and learning gains have yet to be established in a learner study.
 
 ## Verify changes
 
@@ -67,9 +67,13 @@ The [case generator](src/lib/cases.js) combines [scenario templates](src/data/sc
 
 ## Deploy with classroom mode
 
-Use a Node web service with a persistent volume. A static host can serve the offline build, but it cannot run `/classroom` or preserve SQLite data.
+Use the Free Render web service defined in `render.yaml` with a separate Neon Free PostgreSQL database. The database stores class codes, seats and submitted results independently of the web server, so Render sleeping, restarting or redeploying does not erase them. Local development still uses SQLite unless `DATABASE_URL` is set. The existing seven-day class expiry policy applies to both databases; export results as CSV for longer retention.
 
-On Render, create a Web Service from this repository. Set the build command to `npm ci && npm run build`, the start command to `npm start`, and add `CLASS_DB=/var/data/classes.sqlite`. Attach a persistent disk mounted at `/var/data`. Add a health check for `/healthz`. Free Render services have ephemeral filesystems, so they are unsuitable for classroom data. Render persistent disks are available for paid web services. See [Render persistent disks](https://render.com/docs/disks) and [Render custom domains](https://render.com/docs/custom-domains).
+Create a Neon project on its Free plan, then supply its PostgreSQL connection string as the secret `DATABASE_URL` in Render. Use Neon's pooled connection string with SSL enabled. Never commit it or prefix it with `VITE_`: it belongs only on the server. The app creates its tables on startup. It refuses to start on Render without `DATABASE_URL`, preventing accidental use of ephemeral storage. This does not copy any existing local SQLite classes into Postgres.
+
+The Blueprint uses `plan: free`, no disk, build command `npm ci --include=dev && npm run build`, start command `npm start`, and health check `/healthz`. Free plans have usage limits, and Render sleeps after inactivity, causing a slow first visit. Keep both accounts on their Free plans; no paid database or disk is needed. See [Render free hosting](https://render.com/docs/free), [Neon pricing](https://neon.com/pricing), and [Render custom domains](https://render.com/docs/custom-domains).
+
+For PostgreSQL integration tests, set `TEST_DATABASE_URL` to a dedicated test database and run `npm test -- tests/classroom-store.test.js`; it checks concurrent joins, retry stability and persistence across reconnects. The same variable runs the browser suite against Postgres. Without it, tests use local SQLite and the Postgres integration test is explicitly skipped.
 
 `npm start` runs the production Node HTTP server in `server.js`, serving the single-file build and classroom API. Run `npm run build` first. It uses Render's `PORT` environment variable (default 4173) and binds to `0.0.0.0`. Only the built HTML is exposed; source files and databases are not served. SIGTERM and SIGINT allow active requests to finish before shutdown.
 
