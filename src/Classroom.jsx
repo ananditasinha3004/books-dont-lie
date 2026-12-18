@@ -1,13 +1,25 @@
 import { useState, useEffect } from "react";
 import { seedFor, makeCase, balances, money } from "./lib/cases";
 export async function request(payload) {
-  const r = await fetch("/classroom", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!r.ok) throw Error();
-  return r.json();
+  let r;
+  try {
+    r = await fetch("/classroom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw Error(
+      "Cannot reach the classroom server. Open the app from the server address your instructor shared.",
+    );
+  }
+  if (!r.headers.get("content-type")?.includes("application/json"))
+    throw Error(
+      "This copy of the app has no classroom server. Use the shared classroom URL, not a standalone file or static site.",
+    );
+  const data = await r.json();
+  if (!r.ok) throw Error(data.error || "Classroom request failed.");
+  return data;
 }
 export function Room({ teacher, onJoin, onClose }) {
   const [code, C] = useState(""),
@@ -61,10 +73,8 @@ export function Room({ teacher, onJoin, onClose }) {
         S(data.seat);
         onJoin({ ...data, code, mode: "Classroom" });
       }
-    } catch {
-      E(
-        "Class service unavailable or details incorrect. Check the code and use the classroom server. Offline copies support tutorial and practice.",
-      );
+    } catch (error) {
+      E(error.message);
     }
   }
   const current = makeCase(
@@ -136,6 +146,10 @@ export function Room({ teacher, onJoin, onClose }) {
             Share only the class code. Save your private key for reopening the
             dashboard. Classes expire after seven days.
           </p>
+          <p className="classroom-server-note">
+            Students must open this app from the same running classroom server.
+            A localhost or 127.0.0.1 address works only on this computer.
+          </p>
         </>
       )}
       {teacher && teacherStep !== "setup" && !projector && (
@@ -154,7 +168,8 @@ export function Room({ teacher, onJoin, onClose }) {
         {teacher && teacherStep === "created" && (
           <p role="status">
             Class created. Share the class code with students. Save the private
-            key for yourself.
+            key for yourself. They also need the app address from the same
+            server; the code alone does not open the class.
           </p>
         )}
         {teacher && teacherStep === "reopen" && (
