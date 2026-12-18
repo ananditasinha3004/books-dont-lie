@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: books-dont-lie
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: CLASS_DB
+        value: /var/data/classes.sqlite
+    disk:
+      name: classroom-data
+      mountPath: /var/data
+      sizeGB: 1
