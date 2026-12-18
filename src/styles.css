@@ -1739,7 +1739,9 @@ td {
 .tools details {
   position: relative;
 }
-.tools summary,
+.tools summary {
+  color: #fff;
+}
 summary {
   cursor: pointer;
 }

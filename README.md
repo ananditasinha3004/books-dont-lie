@@ -1,29 +1,64 @@
 # Books Don’t Lie — But AI Might
 
-A browser-based accounting lab for first-time learners. Audit two scripted examples of AI advice, construct eight journal entries and choose how to handle a cash shortage. Three hints are shared across nine events. There are no game points.
+Can a profitable business run out of cash? Follow a small business through 35 days, from the owner’s first deposit to a customer’s final payment. Record eight journal entries in Indian rupees, review two advisor proposals and decide what to do when the bills come due.
 
-## Run
+**9 events · 35–45 minutes · 3 shared hints · React, Vite and SQLite**
 
-Use Node 22.12 or newer in the Node 22 series. Run `npm ci`, then `npm run dev`. For an offline copy run `npm run build` and open dist/index.html. The standalone file supports the guided tutorial and new practice cases. No external fonts, accounts or model keys are needed. The classroom service requires Node and SQLite. Use `npm start` to preview the built app locally. Keep development and preview servers private.
+![Books Don’t Lie home page with the guided tutorial, classroom controls and practice options](docs/home.png)
 
-## Teach
+## Run locally
 
-Open Instructor mode on the home screen. Create a class and keep its private key separate from the student code. Assign a different number from 1–999 to each learner. Choose a seat for its worksheet or solution. Reopen the dashboard with the code and private key. Refresh to see submitted summaries. A learner can join on the same server with a class code and seat. A localhost link works only on the host computer. Use a managed HTTPS deployment with persistent storage for remote classes.
+Use Node.js 22.12 or later in the 22.x series. From the project directory, run
 
-The tutorial includes a public worked key. Practice and class exercises vary the business, amounts, assessment wording and positions, and advice. A class code and seat reproduce the same case. Case templates live in src/data/scenario.js and generation rules in src/lib/cases.js. Change the version and save key together when changing saved case semantics.
+```sh
+npm ci
+npm run dev
+```
 
-## Data and limitations
+Open the local URL printed in the terminal. The app includes a scripted advisor and needs no model API key.
 
-One unfinished attempt stays in browser storage until completion, replacement or clearing site data. Avoid shared browsers. Completed reports can be downloaded locally. Class sharing is optional and sends the attempt record including timestamps, seat, decisions, timing, errors, quiz totals and optional feedback to the classroom server. The server stores a summary per seat in classes.sqlite. Classes expire after seven days and are purged on subsequent requests. No names are requested. Seat numbers may still be identifiable to instructors.
+| Choose | What you can do |
+| --- | --- |
+| Guided tutorial | Follow a fixed case with step-by-step cues. |
+| New practice case | Choose Foundation, Mixed or Hard. Start a fresh case at any point. |
+| Free practice sandbox | Enter your own transactions and watch the statements change. |
+| Classroom mode | Join with a class code or set up a class and review its results. |
 
-Use for formative practice. Anyone with the code can submit for a seat. The latest summary replaces an earlier submission. Answers are reproducible from public source. The class key limits access to the dashboard, without providing exam security. Scores are descriptive only. No learner study has established question equivalence or learning impact.
+For an **offline copy**, run `npm run build` and open `dist/index.html`. The single file supports individual practice. Shared classes require the running Node server and SQLite database.
 
-## Verify
+## Run a class
 
-Run `npm test` and `npm run build`. With Chrome installed, run `npx playwright test --project=desktop --project=mobile`. For additional engines install Firefox and WebKit through Playwright and run `npx playwright test`. Test classrooms use an in-memory database. See docs for the pilot protocol.
+1. Open **Create or manage a class**. Choose a difficulty, decide whether to allow worked entries and enable **Commit own entry before seeing the advisor** if desired.
+2. Select **Create a new class**. Save the private instructor key to reopen the dashboard. Share the app URL and class code with students.
+3. Students choose **Join a class**. The server assigns an anonymous seat and remembers it in that browser. The class code, difficulty and seat reproduce the case. Select the same seat in the instructor view for its answer key and printable worksheet.
+4. After the post-test, students can choose **Share summary with instructor**. The dashboard refreshes every 15 seconds. Use projector mode for discussion or export the class results as CSV.
 
-## Verifying the scripted advisor
+**Testing on one laptop** works with an instructor window and a private student window using the same local URL. For a trusted local network, run `npm run build`, then `npm run classroom:lan` and share the Network URL. A localhost link only works on the host computer. Remote classes need a shared HTTPS server with persistent storage.
 
-Each generated case now includes one correct and one flawed advisor proposal, with varied error types and seeded amounts. Learners mark lines, choose a reason, rate their confidence, and accept or reject before seeing the verdict and statement comparison. Instructors can optionally require a draft entry before advice appears, alongside the existing difficulty and worked-entry controls.
+## How the advisor works
 
-The advisor is intentionally scripted for reproducibility. Stated confidence does not track correctness. The design teaches verification while measuring both automation bias (accepting flawed advice) and algorithm aversion (rejecting correct advice). Reports show caught errors, misses, false alarms and correct trust; class reports aggregate by error type and export audit fields to CSV. See [the audit bank and teaching notes](docs/audit-error-bank.md). Saved attempts reset with schema version 6; older classroom summaries remain readable.
+With **Commit First**, students prepare a balanced draft before seeing advice. Saving the draft leaves the live books unchanged. Students then inspect the proposal, mark suspect lines, choose a reason, rate their confidence and decide whether to accept or reject it. The reveal compares the two sets of statements before the learner posts the final entry.
+
+The advisor is scripted so instructors can reproduce each example. Correct and flawed proposals draw from the same 55–99% confidence range. The report distinguishes caught errors, misses, false alarms and correct trust. Instructors can use those results to discuss both automation bias and algorithm aversion.
+
+See the [audit bank and teaching notes](docs/audit-error-bank.md) and [learner testing protocol](docs/learner-testing-protocol.md).
+
+## Data and limits
+
+The browser keeps one unfinished attempt until completion, replacement or clearing site data. Reports can be downloaded locally. Optional classroom submissions include scores, hints, error counts, audit choices and ratings, the crisis decision and optional feedback. Written audit evidence and initial drafts stay out of the class summary.
+
+SQLite stores the latest submission per seat in `classes.sqlite`. Classes expire after seven days and are purged on subsequent requests. The app asks for no names, though instructors may recognise seat numbers. Use it for formative practice. The answer logic is public, and the class code alone allows submissions. Scores are descriptive. Case equivalence and learning gains have yet to be established in a learner study.
+
+## Verify changes
+
+With Chrome installed, run
+
+```sh
+npm test
+npm run build
+npx playwright test --project=desktop --project=mobile
+```
+
+The unit suite checks seeded audits, journal balance and cash-crisis outcomes. Playwright uses an in-memory classroom database and tests desktop and mobile layouts in Chrome. To test Firefox and WebKit, install those browsers through Playwright and run `npx playwright test`.
+
+The [case generator](src/lib/cases.js) combines [scenario templates](src/data/scenario.js) with the [advisor bank](src/lib/audits.js). The [accounting engine](src/lib/accounting.js) calculates ledger balances and statements.
