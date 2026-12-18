@@ -69,7 +69,9 @@ The [case generator](src/lib/cases.js) combines [scenario templates](src/data/sc
 
 Use a Node web service with a persistent volume. A static host can serve the offline build, but it cannot run `/classroom` or preserve SQLite data.
 
-On Render, create a Web Service from this repository. Set the build command to `npm ci && npm run build`, the start command to `npm start`, and add `CLASS_DB=/var/data/classes.sqlite`. Attach a persistent disk mounted at `/var/data`. Add a health check for `/`. Free Render services have ephemeral filesystems, so they are unsuitable for classroom data. Render persistent disks are available for paid web services. See [Render persistent disks](https://render.com/docs/disks) and [Render custom domains](https://render.com/docs/custom-domains).
+On Render, create a Web Service from this repository. Set the build command to `npm ci && npm run build`, the start command to `npm start`, and add `CLASS_DB=/var/data/classes.sqlite`. Attach a persistent disk mounted at `/var/data`. Add a health check for `/healthz`. Free Render services have ephemeral filesystems, so they are unsuitable for classroom data. Render persistent disks are available for paid web services. See [Render persistent disks](https://render.com/docs/disks) and [Render custom domains](https://render.com/docs/custom-domains).
+
+`npm start` runs the production Node HTTP server in `server.js`, serving the single-file build and classroom API. Run `npm run build` first. It uses Render's `PORT` environment variable (default 4173) and binds to `0.0.0.0`. Only the built HTML is exposed; source files and databases are not served. SIGTERM and SIGINT allow active requests to finish before shutdown.
 
 After the first deploy, add your domain in the service’s Custom Domains settings. Add the DNS record Render displays at your registrar. Use the root domain or a subdomain such as `class.example.com`. Render provisions HTTPS and redirects HTTP traffic after DNS verification.
 

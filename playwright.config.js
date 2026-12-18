@@ -5,9 +5,9 @@ export default {
     baseURL: "http://127.0.0.1:5192",
   },
   webServer: {
-    command: "npm start -- --host 127.0.0.1 --port 5192 --strictPort",
+    command: "npm start",
     url: "http://127.0.0.1:5192",
-    env: { CLASS_DB: ":memory:" },
+    env: { CLASS_DB: ":memory:", HOST: "127.0.0.1", PORT: "5192" },
   },
   projects: [
     { name: "desktop", use: { channel: "chrome" } },
