@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --experimental-sqlite node_modules/vite/bin/vite.js",
     "start": "node --experimental-sqlite node_modules/vite/bin/vite.js preview",
+    "classroom:lan": "node --experimental-sqlite node_modules/vite/bin/vite.js preview --host 0.0.0.0",
     "build": "node --experimental-sqlite node_modules/vite/bin/vite.js build",
     "test": "node --test",
     "demo": "npm run build && APP_DEMO=1 playwright test --timeout=90000 --project=desktop --headed -g \"scripted demo\"",

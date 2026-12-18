@@ -357,6 +357,21 @@ test("classroom assigns and remembers a distinct seat per learner", async ({
   );
 });
 
+test("static classroom copy explains the missing service", async ({ page }) => {
+  await page.route("**/classroom", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<html>Static app</html>",
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Join a class" }).click();
+  await page.getByLabel("Class code").fill("ABC12345");
+  await page.getByRole("button", { name: "Join and start pre-test" }).click();
+  await expect(page.getByRole("alert")).toContainText("no classroom server");
+});
+
 test("a hint and a further attempt precede the worked solution", async ({
   page,
 }) => {
