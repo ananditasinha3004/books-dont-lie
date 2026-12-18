@@ -276,6 +276,9 @@ function Review({ scenario, record, config, postAnswers }) {
                   action: "submit",
                   code: config.code,
                   seat: config.seat,
+                  token: localStorage.getItem(
+                    `books-class-seat-${config.code}`,
+                  ),
                   record: {
                     preScore: record.preScore,
                     postScore: record.postScore,

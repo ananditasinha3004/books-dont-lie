@@ -46,7 +46,10 @@ export function Room({ teacher, onJoin, onClose }) {
       const storageKey = `books-class-seat-${code}`;
       let token = action === "join" ? localStorage.getItem(storageKey) : null;
       if (action === "join" && !token) {
-        token = crypto.randomUUID();
+        // randomUUID needs HTTPS, but students can join over local Wi-Fi.
+        token = Array.from(crypto.getRandomValues(new Uint8Array(18)), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
         localStorage.setItem(storageKey, token);
       }
       const data = await request({

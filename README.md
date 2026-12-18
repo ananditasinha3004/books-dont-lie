@@ -33,7 +33,9 @@ For an **offline copy**, run `npm run build` and open `dist/index.html`. The sin
 3. Students choose **Join a class**. The server assigns an anonymous seat and remembers it in that browser. The class code, difficulty and seat reproduce the case. Select the same seat in the instructor view for its answer key and printable worksheet.
 4. After the post-test, students can choose **Share summary with instructor**. The dashboard refreshes every 15 seconds. Use projector mode for discussion or export the class results as CSV.
 
-**Testing on one laptop** works with an instructor window and a private student window using the same local URL. For a trusted local network, run `npm run build`, then `npm run classroom:lan` and share the Network URL. A localhost link only works on the host computer. Remote classes need a shared HTTPS server with persistent storage.
+Seats are unique within each class. Each group of five consecutive seats in a new class gets all five AI error types. Each student also reviews one correct proposal. The error categories repeat across larger groups, while the combination of transaction templates varies by seat.
+
+**Testing on one laptop** works with an instructor window and a private student window using the same local URL. Use separate browser profiles to simulate additional students because tabs in one profile share a seat. For a trusted local network, run `npm run build`, then `npm run classroom:lan` and share the Network URL. A localhost link only works on the host computer. Remote classes need a shared HTTPS server with persistent storage.
 
 ## How the advisor works
 
@@ -47,7 +49,7 @@ See the [audit bank and teaching notes](docs/audit-error-bank.md) and [learner t
 
 The browser keeps one unfinished attempt until completion, replacement or clearing site data. Reports can be downloaded locally. Optional classroom submissions include scores, hints, error counts, audit choices and ratings, the crisis decision and optional feedback. Written audit evidence and initial drafts stay out of the class summary.
 
-SQLite stores the latest submission per seat in `classes.sqlite`. Classes expire after seven days and are purged on subsequent requests. The app asks for no names, though instructors may recognise seat numbers. Use it for formative practice. The answer logic is public, and the class code alone allows submissions. Scores are descriptive. Case equivalence and learning gains have yet to be established in a learner study.
+SQLite stores the latest submission per seat in `classes.sqlite`. Classes expire after seven days and are purged on subsequent requests. The app asks for no names, though instructors may recognise seat numbers. Use it for formative practice. Anyone with the code can join. The server checks a browser token before accepting a report for that seat. The answer logic is public. Scores are descriptive. Case equivalence and learning gains have yet to be established in a learner study.
 
 ## Verify changes
 
@@ -59,6 +61,6 @@ npm run build
 npx playwright test --project=desktop --project=mobile
 ```
 
-The unit suite checks seeded audits, journal balance and cash-crisis outcomes. Playwright uses an in-memory classroom database and tests desktop and mobile layouts in Chrome. To test Firefox and WebKit, install those browsers through Playwright and run `npx playwright test`.
+The unit suite checks seeded audits, journal balance and cash-crisis outcomes. Playwright uses an in-memory classroom database and tests desktop and mobile layouts in Chrome. The desktop suite also checks 450 simultaneous requests across three difficulties and 15 isolated Chrome sessions. To test Firefox and WebKit, install those browsers through Playwright and run `npx playwright test`.
 
 The [case generator](src/lib/cases.js) combines [scenario templates](src/data/scenario.js) with the [advisor bank](src/lib/audits.js). The [accounting engine](src/lib/accounting.js) calculates ledger balances and statements.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { reasonFor } from "../src/lib/audits.js";
 import { test, expect } from "@playwright/test";
 import { makeCase, seedFor, balances } from "../src/lib/cases.js";
@@ -153,7 +154,7 @@ test("scripted demo, tutorial recovery and download", async ({ page }) => {
 test("classroom keys and optional reporting", async ({ request }) => {
   const post = (data) => request.post("/classroom", { data });
   const keys = await (await post({ action: "create" })).json();
-  const seat = { code: keys.code, seat: 12 };
+  const seat = { code: keys.code, seat: 1, token: randomUUID() };
   expect((await post({ action: "join", ...seat })).ok()).toBeTruthy();
   expect((await post({ action: "dashboard", ...seat })).status()).toBe(400);
   await post({
@@ -341,7 +342,7 @@ test("instructor hard setting reaches a learner", async ({ request }) => {
   ).json();
   const joined = await (
     await request.post("/classroom", {
-      data: { action: "join", code: room.code, seat: 4 },
+      data: { action: "join", code: room.code, token: randomUUID() },
     })
   ).json();
   expect(joined.hard).toBe(true);
@@ -487,7 +488,7 @@ test("classroom validates audit payload and preserves commit-first setting", asy
       data: { action: "create", commitFirst: true },
     })
   ).json();
-  const seat = { code: room.code, seat: 3 };
+  const seat = { code: room.code, seat: 1, token: randomUUID() };
   const joined = await (
     await request.post("/classroom", { data: { action: "join", ...seat } })
   ).json();
