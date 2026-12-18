@@ -24,7 +24,7 @@ export async function request(payload) {
 }
 export function Room({ teacher, onJoin, onClose }) {
   const [code, C] = useState(""),
-    [seat, S] = useState(0),
+    [seat, S] = useState(1),
     [secret, K] = useState(""),
     [results, R] = useState(null),
     [error, E] = useState(""),
@@ -269,6 +269,18 @@ export function Room({ teacher, onJoin, onClose }) {
             </>
           )}
           <div hidden={projector}>
+            <label>
+              Answer key for seat
+              <input
+                type="number"
+                min="1"
+                max="999"
+                value={seat}
+                onChange={(e) =>
+                  S(Math.min(999, Math.max(1, Number(e.target.value) || 1)))
+                }
+              />
+            </label>
             <h3>
               Seat {seat} · {current.company}
             </h3>

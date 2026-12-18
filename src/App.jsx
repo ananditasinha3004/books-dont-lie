@@ -582,6 +582,8 @@ function Session({ lang }) {
           <div className="progress-wrap">
             <span>
               {scenario.company} · {config.mode}
+              {config.mode === "Classroom" &&
+                ` · Seat ${config.seat} · Class ${config.code}`}
             </span>
             <div className="progress-track">
               <i
