@@ -64,3 +64,13 @@ npx playwright test --project=desktop --project=mobile
 The unit suite checks seeded audits, journal balance and cash-crisis outcomes. Playwright uses an in-memory classroom database and tests desktop and mobile layouts in Chrome. The desktop suite also checks 450 simultaneous requests across three difficulties and 15 isolated Chrome sessions. To test Firefox and WebKit, install those browsers through Playwright and run `npx playwright test`.
 
 The [case generator](src/lib/cases.js) combines [scenario templates](src/data/scenario.js) with the [advisor bank](src/lib/audits.js). The [accounting engine](src/lib/accounting.js) calculates ledger balances and statements.
+
+## Deploy with classroom mode
+
+Use a Node web service with a persistent volume. A static host can serve the offline build, but it cannot run `/classroom` or preserve SQLite data.
+
+On Render, create a Web Service from this repository. Set the build command to `npm ci && npm run build`, the start command to `npm start`, and add `CLASS_DB=/var/data/classes.sqlite`. Attach a persistent disk mounted at `/var/data`. Add a health check for `/`. Free Render services have ephemeral filesystems, so they are unsuitable for classroom data. Render persistent disks are available for paid web services. See [Render persistent disks](https://render.com/docs/disks) and [Render custom domains](https://render.com/docs/custom-domains).
+
+After the first deploy, add your domain in the service’s Custom Domains settings. Add the DNS record Render displays at your registrar. Use the root domain or a subdomain such as `class.example.com`. Render provisions HTTPS and redirects HTTP traffic after DNS verification.
+
+Test the generated service URL before changing DNS. Create a class, open the URL in an instructor window, open the same URL in an incognito student window, join, submit a report and refresh the instructor dashboard. Then connect the domain and repeat the test. Keep the instructor key private.
