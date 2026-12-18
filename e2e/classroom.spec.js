@@ -1,3 +1,4 @@
+import { reasonFor } from "../src/lib/audits.js";
 import { test, expect } from "@playwright/test";
 import { makeCase, seedFor, balances } from "../src/lib/cases.js";
 async function play(page, scenario, demo) {
@@ -28,9 +29,25 @@ async function play(page, scenario, demo) {
     if (i === 3)
       await expect(page.getByText("No hints remaining")).toBeVisible();
     if (e.audit) {
+      const commit = page.getByRole("button", {
+        name: "Save my entry and reveal advisor",
+      });
+      if (await commit.isVisible()) {
+        await expect(page.getByText(/Stated confidence/)).toHaveCount(0);
+        await page.getByLabel("Account row 1").selectOption("Cash");
+        await page.getByLabel("Account row 2").selectOption("Owner Capital");
+        await page.getByLabel("Amount row 1").fill("100");
+        await page.getByLabel("Amount row 2").fill("100");
+        await commit.click();
+      }
+      for (const line of e.audit.flawedLines)
+        await page
+          .getByRole("checkbox", { name: `Line ${line + 1}:`, exact: false })
+          .check();
       await page
-        .getByLabel("Line to investigate")
-        .selectOption(e.audit.valid ? "none" : String(e.audit.wrongLines[0]));
+        .getByLabel("Audit reason")
+        .selectOption(e.audit.valid ? "none" : reasonFor[e.audit.errorType]);
+      await page.getByLabel("Your confidence").selectOption("medium");
       await page
         .getByLabel("Evidence and reason")
         .fill("I compared each account and amount with the event evidence.");
@@ -147,6 +164,7 @@ test("instructor creates a room and reviews submitted class data", async ({
     .click();
   await page.getByLabel("Class difficulty").selectOption("guided");
   await page.getByLabel(/Allow worked/).check();
+  await page.getByLabel("Commit own entry before seeing the advisor").check();
   await page.getByRole("button", { name: "Create a new class" }).click();
   await expect(page.getByLabel("Class code")).not.toHaveValue("");
   const code = await page.getByLabel("Class code").inputValue();
@@ -439,4 +457,58 @@ test("offline classroom explains the server requirement", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /Guided tutorial/ }),
   ).toBeVisible();
+});
+
+test("classroom validates audit payload and preserves commit-first setting", async ({
+  request,
+}) => {
+  const room = await (
+    await request.post("/classroom", {
+      data: { action: "create", commitFirst: true },
+    })
+  ).json();
+  const seat = { code: room.code, seat: 3 };
+  const joined = await (
+    await request.post("/classroom", { data: { action: "join", ...seat } })
+  ).json();
+  expect(joined.commitFirst).toBe(true);
+  const scenario = makeCase(joined.seed);
+  const audits = scenario.events
+    .filter((e) => e.audit)
+    .map((e) => ({
+      id: e.audit.id,
+      verdict: e.audit.verdict,
+      errorType: e.audit.errorType,
+      decision: e.audit.valid ? "accepted" : "rejected",
+      linesMarked: e.audit.flawedLines,
+      reason: e.audit.valid ? "none" : reasonFor[e.audit.errorType],
+      learnerConfidence: "medium",
+      claimedConfidence: e.audit.claimedConfidence,
+    }));
+  const record = {
+    preScore: 2,
+    postScore: 4,
+    hintsUsed: 1,
+    errors: {},
+    crisisChoice: scenario.events[7].choices[0].id,
+    audits,
+  };
+  expect(
+    (
+      await request.post("/classroom", {
+        data: { action: "submit", ...seat, record },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await request.post("/classroom", {
+        data: {
+          action: "submit",
+          ...seat,
+          record: { ...record, audits: [{ ...audits[0], reason: "garbage" }] },
+        },
+      })
+    ).status(),
+  ).toBe(400);
 });

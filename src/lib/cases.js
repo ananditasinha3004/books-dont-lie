@@ -1,10 +1,11 @@
+import { assignAudits } from "./audits.js";
 import {
   events as base,
   assessments as questionBank,
   accounts,
 } from "../data/scenario.js";
 import { applyEntry, buildStatements } from "./accounting.js";
-export const version = 5;
+export const version = 6;
 export const money = (n) => "₹" + Math.abs(n).toLocaleString("en-IN");
 export function seedFor(code, seat) {
   let hash = 0;
@@ -50,6 +51,7 @@ export function makeCase(seed = 0, templates = null, difficulty = "standard") {
   const dr = (account, amount) => ({ account, amount, side: "debit" });
   const cr = (account, amount) => ({ account, amount, side: "credit" });
   for (const [name, plain, type] of [
+    ["Equipment Expense", "equipment cost charged immediately", "expense"],
     ["Prepaid Rent", "rent for a future period", "asset"],
     [
       "Settlement Discount Expense",
@@ -272,77 +274,22 @@ export function makeCase(seed = 0, templates = null, difficulty = "standard") {
   events.slice(0, 7).forEach((e, i) => {
     e.day = [1, 3, 6, 10, 12, 20, 30][i];
   });
-  const audit = [sale, stock, dep, cost][digit(1, 4)];
-  delete sale.audit;
+  for (const e of events) delete e.audit;
   sale.tag = "Credit sale";
   sale.prompt = "Record the sale. You will record material costs separately.";
-  const proposal = structuredClone(audit.solution);
-  const mistake = digit(4, 5);
-  let rationale;
-  if (mistake === 0 || mistake === 4) {
-    const line =
-      proposal.find((l) => l.account === "Accounts Receivable") ||
-      proposal.find((l) => l.side === "debit") ||
-      proposal[0];
-    line.account = "Cash";
-    rationale =
-      audit === sale
-        ? "Delivery completes the sale, so the invoice should already count as cash."
-        : "Recognising this cost means money leaves the bank today.";
-  } else if (mistake === 1) {
-    proposal.forEach((l) => (l.amount += 1000));
-    rationale = "I included a ₹1,000 handling charge in the total.";
-  } else if (mistake === 2) {
-    proposal.reverse();
-    proposal.forEach(
-      (l) => (l.side = l.side === "credit" ? "debit" : "credit"),
-    );
-    rationale = "The two amounts match, so the entry is ready.";
-  } else rationale = audit.takeaway;
-  if (mistake === 4) rationale = audit.takeaway;
-  audit.audit = {
-    proposal,
-    rationale,
-    valid: mistake === 3,
-    wrongLines: proposal.flatMap((line, i) =>
-      audit.solution.some(
-        (correct) =>
-          correct.account === line.account &&
-          correct.side === line.side &&
-          correct.amount === line.amount,
-      )
-        ? []
-        : [i],
-    ),
-  };
-  audit.tag = "Audit the AI";
-
-  const second = seed % 2 ? collection : rent;
-  const valid = seed % 3 !== 0;
-  const alternative = structuredClone(second.solution);
-  if (!valid)
-    alternative[alternative.length - 1].account =
-      second === collection ? "Sales Revenue" : "Bank Loan";
-  second.audit = {
-    valid,
-    wrongLines: alternative.flatMap((line, i) =>
-      second.solution.some(
-        (correct) =>
-          correct.account === line.account &&
-          correct.side === line.side &&
-          correct.amount === line.amount,
-      )
-        ? []
-        : [i],
-    ),
-    proposal: alternative,
-    rationale: valid
-      ? second.takeaway
-      : second === collection
-        ? "The deposit must be a new sale because cash increased."
-        : "I treated the rent settlement as bank financing.",
-  };
-  second.tag = "Audit the AI";
+  assignAudits({
+    events,
+    chart,
+    seed,
+    sale,
+    dep,
+    machine,
+    stock,
+    rent,
+    owner,
+    cost,
+    collection,
+  });
   const assessments = structuredClone(questionBank);
   const alternate = [
     [

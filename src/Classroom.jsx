@@ -1,3 +1,4 @@
+import { AuditResults } from "./AuditResults";
 import { useState, useEffect } from "react";
 import { seedFor, makeCase, balances, money } from "./lib/cases";
 export async function request(payload) {
@@ -29,6 +30,7 @@ export function Room({ teacher, onJoin, onClose }) {
     [error, E] = useState(""),
     [support, H] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [commitFirst, setCommitFirst] = useState(false);
   const [hard, setHard] = useState(false);
   const [auto, setAuto] = useState(true);
   const [projector, setProjector] = useState(false);
@@ -56,6 +58,7 @@ export function Room({ teacher, onJoin, onClose }) {
         support,
         reveal,
         hard,
+        commitFirst,
       });
       if (action === "create") {
         C(data.code);
@@ -68,6 +71,7 @@ export function Room({ teacher, onJoin, onClose }) {
         H(data.support);
         setReveal(data.reveal);
         setHard(data.hard);
+        setCommitFirst(data.commitFirst);
       }
       if (action === "join") {
         S(data.seat);
@@ -137,6 +141,14 @@ export function Room({ teacher, onJoin, onClose }) {
               onChange={(e) => setReveal(e.target.checked)}
             />{" "}
             Allow worked entries after two attempts
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={commitFirst}
+              onChange={(e) => setCommitFirst(e.target.checked)}
+            />{" "}
+            Commit own entry before seeing the advisor
           </label>
           <button onClick={() => run("create")}>Create a new class</button>
           <button onClick={() => setTeacherStep("reopen")}>
@@ -228,6 +240,10 @@ export function Room({ teacher, onJoin, onClose }) {
           <h3>{results.length} reports received</h3>
           <button onClick={() => exportClass(results)}>Export class CSV</button>
           <ClassSummary results={results} totals={totals} />
+          <AuditResults
+            classroom
+            audits={results.flatMap((r) => r.audits || [])}
+          />
           {results.length > 0 && (
             <>
               <p>
@@ -370,9 +386,39 @@ function exportClass(results) {
     "crisisChoice",
     "auditsReviewed",
     "auditsRejected",
+    "auditVerdicts",
+    "auditErrorTypes",
+    "auditDecisions",
+    "auditLinesMarked",
+    "auditReasons",
+    "learnerConfidences",
+    "aiConfidences",
+    "auditReasonsCorrect",
+    "audits",
     "errors",
     "feedback",
   ];
+  results = results.map((r) => {
+    const audits = r.audits || [];
+    return {
+      ...r,
+      ...Object.fromEntries(
+        Object.entries({
+          auditVerdicts: "verdict",
+          auditErrorTypes: "errorType",
+          auditDecisions: "decision",
+          auditLinesMarked: "linesMarked",
+          auditReasons: "reason",
+          learnerConfidences: "learnerConfidence",
+          aiConfidences: "claimedConfidence",
+          auditReasonsCorrect: "reasonCorrect",
+        }).map(([column, key]) => [
+          column,
+          JSON.stringify(audits.map((a) => a[key])),
+        ]),
+      ),
+    };
+  });
   // Quote CSV fields and neutralize spreadsheet formula prefixes.
   const cell = (value) =>
     '"' +
@@ -384,7 +430,9 @@ function exportClass(results) {
     columns.join(","),
     ...results.map((r) =>
       columns
-        .map((k) => cell(k === "errors" ? JSON.stringify(r.errors) : r[k]))
+        .map((k) =>
+          cell(["errors", "audits"].includes(k) ? JSON.stringify(r[k]) : r[k]),
+        )
         .join(","),
     ),
   ].join("\r\n");

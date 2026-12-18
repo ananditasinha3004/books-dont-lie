@@ -2247,3 +2247,28 @@ summary {
   background: #305441;
   color: #fff;
 }
+.audit-results {
+  margin: 24px 0;
+  padding: 20px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  overflow-x: auto;
+}
+.audit-results table,
+.audit-verdict table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.audit-results :is(th, td),
+.audit-verdict :is(th, td) {
+  padding: 8px;
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+.audit-actions fieldset label {
+  display: block;
+}
+.audit-actions select {
+  max-width: 100%;
+  padding: 8px;
+}

@@ -142,6 +142,7 @@ export function JournalBuilder({
   disabled,
   t = (en) => en,
   free = false,
+  draft = false,
   difficulty = "standard",
 }) {
   const [prediction, predict] = useState({});
@@ -267,6 +268,7 @@ export function JournalBuilder({
           <span>CR {money(creditTotal)}</span>
         </div>
         <button
+          hidden={draft}
           className="check-btn"
           disabled={
             disabled ||
@@ -281,111 +283,6 @@ export function JournalBuilder({
           <span>↵</span>
         </button>
       </div>
-    </div>
-  );
-}
-
-export function AuditCard({ event, evidence, audit, auditState, onDecision }) {
-  const [suspect, mark] = useState(evidence?.line ?? "");
-  const [reason, explain] = useState("");
-  return (
-    <div className="audit-card">
-      <div className="audit-heading">
-        <span className="ai-avatar">AI</span>
-        <div>
-          <b>CASE ADVISOR</b>
-          <small>SCRIPTED AI EXAMPLE · REVIEW REQUIRED</small>
-        </div>
-      </div>
-      <blockquote>“{audit.rationale}”</blockquote>
-      <div className="proposal-lines">
-        {audit.proposal.map((line, i) => (
-          <div key={i}>
-            <span>Line {i + 1}</span>
-            <span>{line.side === "debit" ? "DR" : "CR"}</span>
-            <b>{line.account}</b>
-            <strong>{money(line.amount)}</strong>
-          </div>
-        ))}
-      </div>
-      {auditState === "pending" ? (
-        <div className="audit-actions">
-          <label>
-            Line to investigate
-            <select
-              aria-label="Line to investigate"
-              value={suspect}
-              onChange={(e) => mark(e.target.value)}
-            >
-              <option value="">Choose…</option>
-              <option value="none">No incorrect line</option>
-              {audit.proposal.map((_, i) => (
-                <option key={i} value={i}>
-                  Line {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Evidence and reason
-            <textarea
-              maxLength={500}
-              placeholder="Explain your choice in at least 8 characters"
-              aria-label="Evidence and reason"
-              value={reason}
-              onChange={(e) => explain(e.target.value)}
-            />
-          </label>
-          <button
-            className="accept"
-            disabled={suspect !== "none" || reason.trim().length < 8}
-            onClick={() => onDecision("accepted", { line: suspect, reason })}
-          >
-            Accept &amp; verify
-          </button>
-          <button
-            className="reject"
-            disabled={
-              !suspect || suspect === "none" || reason.trim().length < 8
-            }
-            onClick={() => onDecision("rejected", { line: suspect, reason })}
-          >
-            Reject &amp; repair
-          </button>
-        </div>
-      ) : (
-        <div className={`audit-verdict ${auditState}`}>
-          <b>
-            {(auditState === "accepted") === audit.valid &&
-            (audit.valid
-              ? suspect === "none"
-              : audit.wrongLines.includes(Number(suspect)))
-              ? "Good judgement."
-              : "Check the decision and selected line."}
-          </b>
-          <span>
-            {audit.valid
-              ? "The proposal matches the event. Verify and post it below."
-              : `The proposal contains an error on ${audit.wrongLines.map((i) => `line ${i + 1}`).join(" or ")}. Repair it before posting.`}
-          </span>
-          <details>
-            <summary>Reveal advisor’s reasoning</summary>
-            <p>“{audit.rationale}”</p>
-            <p>
-              {audit.valid
-                ? "The proposed accounts, sides and amounts agree with the evidence."
-                : audit.rationale === event.takeaway
-                  ? "The explanation is accurate, but the entry contradicts it. Check each account against the story."
-                  : audit.rationale.includes("handling")
-                    ? "The advisor invented a fee. Check the source amount before trusting the total."
-                    : audit.rationale.includes("match")
-                      ? "Matching totals can hide reversed debits and credits. Check which balances rose."
-                      : "The advisor assumed a payment or funding source without checking the transaction."}{" "}
-              {event.takeaway}
-            </p>
-          </details>
-        </div>
-      )}
     </div>
   );
 }

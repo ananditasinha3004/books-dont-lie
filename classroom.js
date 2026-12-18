@@ -1,3 +1,4 @@
+import { validateAuditRecords } from "./src/lib/audits.js";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { makeCase, seedFor } from "./src/lib/cases.js";
@@ -35,8 +36,18 @@ export async function classroom(req, res, next) {
       input += chunk;
       if (input.length > 16000) throw Error();
     }
-    let { action, code, secret, seat, token, record, support, reveal, hard } =
-      JSON.parse(input);
+    let {
+      action,
+      code,
+      secret,
+      seat,
+      token,
+      record,
+      support,
+      reveal,
+      hard,
+      commitFirst,
+    } = JSON.parse(input);
     db.prepare("DELETE FROM rooms WHERE expires < ?").run(Date.now());
     db.exec("DELETE FROM results WHERE code NOT IN (SELECT code FROM rooms)");
     db.exec("DELETE FROM seats WHERE code NOT IN (SELECT code FROM rooms)");
@@ -47,7 +58,10 @@ export async function classroom(req, res, next) {
         room,
         key,
         Date.now() + 7 * 86400000,
-        Number(!!support) + 2 * Number(!!reveal) + 4 * Number(!!hard),
+        Number(!!support) +
+          2 * Number(!!reveal) +
+          4 * Number(!!hard) +
+          8 * Number(!!commitFirst),
       );
       return send({ code: room, secret: key });
     }
@@ -58,6 +72,7 @@ export async function classroom(req, res, next) {
         support: Boolean(row.support & 1),
         reveal: Boolean(row.support & 2),
         hard: Boolean(row.support & 4),
+        commitFirst: Boolean(row.support & 8),
         results: db
           .prepare("SELECT data FROM results WHERE code=?")
           .all(code)
@@ -92,6 +107,7 @@ export async function classroom(req, res, next) {
         support: Boolean(row.support & 1),
         reveal: Boolean(row.support & 2),
         hard: Boolean(row.support & 4),
+        commitFirst: Boolean(row.support & 8),
       });
     if (action === "submit") {
       const { preScore, postScore, hintsUsed, errors, crisisChoice, feedback } =
@@ -102,7 +118,15 @@ export async function classroom(req, res, next) {
         )
       )
         throw Error();
-      const scenario = makeCase(seedFor(code, seat));
+      const scenario = makeCase(
+        seedFor(code, seat),
+        null,
+        row.support & 1 ? "guided" : row.support & 4 ? "hard" : "standard",
+      );
+      const auditRecords =
+        record.audits === undefined
+          ? []
+          : validateAuditRecords(record.audits, scenario.events);
       if (!scenario.events[7].choices.some((x) => x.id === crisisChoice))
         throw Error();
       const audits = Array.isArray(record.events)
@@ -112,6 +136,7 @@ export async function classroom(req, res, next) {
           )
         : [];
       const summary = {
+        audits: auditRecords,
         auditsReviewed: Math.min(audits.length, 2),
         auditsRejected: Math.min(
           audits.filter((e) => e.auditDecision === "rejected").length,

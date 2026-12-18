@@ -1,3 +1,4 @@
+import { AuditResults } from "./AuditResults";
 import { useState } from "react";
 import { money, TOTAL_HINTS, InstructorButton } from "./shared";
 import { request } from "./Classroom";
@@ -36,6 +37,7 @@ function downloadReport(record, format) {
         0,
       ),
       crisis_choice: record.crisisChoice,
+      audits: JSON.stringify(record.events.map((e) => e.audit).filter(Boolean)),
     };
     body = `${Object.keys(flat).join(",")}\n${Object.values(flat)
       .map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`)
@@ -67,6 +69,9 @@ export function Completion({
   const mostCommon = rankedErrors[0];
   return (
     <main className="completion">
+      <AuditResults
+        audits={record.events.map((e) => e.audit).filter(Boolean)}
+      />
       <div className="completion-card wide">
         <div className="completion-top">
           <p className="eyebrow">LEARNING REPORT</p>
@@ -280,6 +285,7 @@ function Review({ scenario, record, config, postAnswers }) {
                     events: record.events.map(({ auditDecision }) => ({
                       auditDecision,
                     })),
+                    audits: record.events.map((e) => e.audit).filter(Boolean),
                     feedback,
                   },
                 });

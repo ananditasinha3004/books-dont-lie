@@ -22,3 +22,8 @@ Use for formative practice. Anyone with the code can submit for a seat. The late
 
 Run `npm test` and `npm run build`. With Chrome installed, run `npx playwright test --project=desktop --project=mobile`. For additional engines install Firefox and WebKit through Playwright and run `npx playwright test`. Test classrooms use an in-memory database. See docs for the pilot protocol.
 
+## Verifying the scripted advisor
+
+Each generated case now includes one correct and one flawed advisor proposal, with varied error types and seeded amounts. Learners mark lines, choose a reason, rate their confidence, and accept or reject before seeing the verdict and statement comparison. Instructors can optionally require a draft entry before advice appears, alongside the existing difficulty and worked-entry controls.
+
+The advisor is intentionally scripted for reproducibility. Stated confidence does not track correctness. The design teaches verification while measuring both automation bias (accepting flawed advice) and algorithm aversion (rejecting correct advice). Reports show caught errors, misses, false alarms and correct trust; class reports aggregate by error type and export audit fields to CSV. See [the audit bank and teaching notes](docs/audit-error-bank.md). Saved attempts reset with schema version 6; older classroom summaries remain readable.
