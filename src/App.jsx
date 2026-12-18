@@ -1,3 +1,5 @@
+import { AuditPanel } from "./AuditPanel";
+import { auditRecord } from "./lib/audits";
 import {
   money,
   blankLine,
@@ -9,7 +11,6 @@ import { Completion } from "./Report";
 import {
   Sandbox,
   JournalBuilder,
-  AuditCard,
   DecisionCard,
   StatementPanel,
   Guide,
@@ -111,7 +112,7 @@ export default function App() {
 function Session({ lang }) {
   const [saved, setSaved] = useState(() => {
     try {
-      const data = JSON.parse(localStorage.getItem("active-v4"));
+      const data = JSON.parse(localStorage.getItem("active-v6"));
       return data?.version === version &&
         data.config &&
         data.ledger &&
@@ -207,11 +208,11 @@ function Session({ lang }) {
     if (phase === "welcome") return;
     try {
       if (phase === "completion") {
-        localStorage.removeItem("active-v4");
+        localStorage.removeItem("active-v6");
         return;
       }
       localStorage.setItem(
-        "active-v4",
+        "active-v6",
         JSON.stringify({
           version,
           config,
@@ -289,7 +290,7 @@ function Session({ lang }) {
 
   function goHome() {
     try {
-      setSaved(JSON.parse(localStorage.getItem("active-v4")));
+      setSaved(JSON.parse(localStorage.getItem("active-v6")));
     } catch {
       setSaved(null);
     }
@@ -403,12 +404,14 @@ function Session({ lang }) {
           prediction,
           effects,
           auditEvidence,
+          audit: auditRecord(event.audit, auditState, auditEvidence || {}),
           auditDecision: event.audit ? auditState : null,
           auditCorrect: event.audit
             ? (auditState === "accepted") === event.audit.valid &&
-              (event.audit.valid
-                ? auditEvidence?.line === "none"
-                : event.audit.wrongLines.includes(Number(auditEvidence?.line)))
+              auditRecord(event.audit, auditState, auditEvidence || {})
+                .reasonCorrect &&
+              auditRecord(event.audit, auditState, auditEvidence || {})
+                .linesCorrect
             : null,
         },
       ]);
@@ -537,12 +540,14 @@ function Session({ lang }) {
           ]),
         ),
         auditEvidence,
+        audit: auditRecord(event.audit, auditState, auditEvidence || {}),
         auditDecision: event.audit ? auditState : null,
         auditCorrect: event.audit
           ? (auditState === "accepted") === event.audit.valid &&
-            (event.audit.valid
-              ? auditEvidence?.line === "none"
-              : event.audit.wrongLines.includes(Number(auditEvidence?.line)))
+            auditRecord(event.audit, auditState, auditEvidence || {})
+              .reasonCorrect &&
+            auditRecord(event.audit, auditState, auditEvidence || {})
+              .linesCorrect
           : null,
       },
     ]);
@@ -744,14 +749,27 @@ function Session({ lang }) {
               ) : (
                 <>
                   {event.audit && (
-                    <AuditCard
+                    <AuditPanel
                       key={"audit-" + event.id}
                       event={event}
                       evidence={auditEvidence}
                       audit={event.audit}
                       auditState={auditState}
                       onDecision={decideAudit}
-                    />
+                      ledger={result?.correct && previous ? previous : ledger}
+                      accounts={accounts}
+                      commitFirst={config.commitFirst}
+                      lines={lines}
+                    >
+                      <JournalBuilder
+                        accounts={accounts}
+                        lines={lines}
+                        setLines={setLines}
+                        free
+                        draft
+                        onCheck={() => {}}
+                      />
+                    </AuditPanel>
                   )}
                   {(!event.audit || auditState !== "pending") && (
                     <JournalBuilder
