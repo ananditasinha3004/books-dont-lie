@@ -10,6 +10,9 @@ export const money = (n) => "₹" + Math.abs(n).toLocaleString("en-IN");
 export function seedFor(code, seat) {
   let hash = 0;
   for (const c of code) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  // Preserve existing eight-character classrooms and saved assignments.
+  if (code.length === 10)
+    return (1000 + (hash % 1000000)) * 1000 + Number(seat);
   return (hash % 1000) * 1000 + Number(seat);
 }
 export function makeCase(seed = 0, templates = null, difficulty = "standard") {

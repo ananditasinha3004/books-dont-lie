@@ -130,10 +130,18 @@ function confidenceFor(seed, slot) {
 }
 export function assignAudits(context) {
   const bank = auditBank(context);
-  const selected = [
-    bank[context.seed % 5],
-    bank[5 + (Math.floor(context.seed / 5) % 3)],
-  ];
+  const { seed } = context;
+  let flaw = seed % 5;
+  let correct = Math.floor(seed / 5) % 3;
+  if (seed >= 1000000) {
+    // A class-specific offset and a step coprime to five give each group
+    // of five consecutive seats every error exactly once.
+    const room = Math.floor(seed / 1000);
+    const seat = seed % 1000;
+    flaw = (room + seat * (1 + (Math.floor(room / 5) % 4))) % 5;
+    correct = (room + seat) % 3;
+  }
+  const selected = [bank[flaw], bank[5 + correct]];
   for (const { event, audit } of selected) {
     audit.claimedConfidence = confidenceFor(context.seed, audit.slot);
     let ledger = {};
