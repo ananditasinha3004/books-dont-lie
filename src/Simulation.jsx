@@ -143,9 +143,10 @@ export function JournalBuilder({
   t = (en) => en,
   free = false,
   draft = false,
+  prediction = {},
+  predict,
   difficulty = "standard",
 }) {
-  const [prediction, predict] = useState({});
   const update = (index, field, value) =>
     setLines(
       lines.map((line, i) =>
