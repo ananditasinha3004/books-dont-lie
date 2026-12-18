@@ -1,7 +1,13 @@
 import { viteSingleFile } from "vite-plugin-singlefile";
-import { classroom } from "./classroom.js";
 const setup = (server) => {
-  server.middlewares.use(classroom);
+  server.middlewares.use(async (req, res, next) => {
+    try {
+      const { classroom } = await import("./classroom.js");
+      await classroom(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
 };
 export default {
   base: "./",
