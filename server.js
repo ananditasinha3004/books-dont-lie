@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { classroom } from "./classroom.js";
+import { classroom, closeClassroomStore } from "./classroom.js";
 
 // The Vite single-file build embeds all scripts and styles in index.html.
 // Serve only that public file, never project files or the SQLite database.
@@ -44,7 +44,10 @@ server.listen(port, process.env.HOST || "0.0.0.0", () => {
 });
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      await closeClassroomStore();
+      process.exit(0);
+    });
     setTimeout(() => process.exit(1), 10000).unref();
   });
 }

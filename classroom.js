@@ -1,11 +1,9 @@
 import { validateAuditRecords } from "./src/lib/audits.js";
 import { randomBytes } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { openStore } from "./classroom-store.js";
 import { makeCase, seedFor } from "./src/lib/cases.js";
-const db = new DatabaseSync(process.env.CLASS_DB || "classes.sqlite");
-db.exec(
-  "CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, secret TEXT, expires INTEGER, support INTEGER); CREATE TABLE IF NOT EXISTS results(code TEXT, seat INTEGER, data TEXT, PRIMARY KEY(code,seat)); CREATE TABLE IF NOT EXISTS seats(code TEXT, seat INTEGER, token TEXT, PRIMARY KEY(code,seat), UNIQUE(code,token))",
-);
+const db = await openStore();
+export const closeClassroomStore = () => db.close();
 // Bound memory and use socket addresses, never untrusted forwarded headers.
 const buckets = new Map();
 function limited(key, limit) {
@@ -21,36 +19,6 @@ function limited(key, limit) {
   return false;
 }
 
-// Reserve the lowest free number while holding SQLite's write lock. A retry
-// with the same browser token must return the original seat, even at capacity.
-function reserve(code, token) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const prior = db
-      .prepare("SELECT seat FROM seats WHERE code=? AND token=?")
-      .get(code, token);
-    let seat = prior?.seat;
-    if (!seat) {
-      seat = db
-        .prepare(
-          `
-        SELECT MIN(candidate) AS seat FROM (
-          SELECT 1 AS candidate UNION ALL
-          SELECT seat+1 FROM seats WHERE code=? AND seat<999
-        ) WHERE candidate NOT IN (SELECT seat FROM seats WHERE code=?)
-      `,
-        )
-        .get(code, code).seat;
-      if (seat)
-        db.prepare("INSERT INTO seats VALUES (?,?,?)").run(code, seat, token);
-    }
-    db.exec("COMMIT");
-    return seat;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
 export async function classroom(req, res, next) {
   if (req.url != "/classroom") return next();
   res.setHeader("Cache-Control", "no-store");
@@ -91,13 +59,17 @@ export async function classroom(req, res, next) {
     } = JSON.parse(input);
     if (action !== "join" && action !== "submit" && limited("admin:" + ip, 120))
       return throttle();
-    db.prepare("DELETE FROM rooms WHERE expires < ?").run(Date.now());
-    db.exec("DELETE FROM results WHERE code NOT IN (SELECT code FROM rooms)");
-    db.exec("DELETE FROM seats WHERE code NOT IN (SELECT code FROM rooms)");
+    await db.query("DELETE FROM rooms WHERE expires < ?", [Date.now()]);
+    await db.query(
+      "DELETE FROM results WHERE code NOT IN (SELECT code FROM rooms)",
+    );
+    await db.query(
+      "DELETE FROM seats WHERE code NOT IN (SELECT code FROM rooms)",
+    );
     if (action === "create") {
       const key = randomBytes(18).toString("hex"),
         room = randomBytes(5).toString("hex").toUpperCase();
-      db.prepare("INSERT INTO rooms VALUES (?,?,?,?)").run(
+      await db.query("INSERT INTO rooms VALUES (?,?,?,?)", [
         room,
         key,
         Date.now() + 7 * 86400000,
@@ -105,10 +77,10 @@ export async function classroom(req, res, next) {
           2 * Number(!!reveal) +
           4 * Number(!!hard) +
           8 * Number(!!commitFirst),
-      );
+      ]);
       return send({ code: room, secret: key });
     }
-    const row = db.prepare("SELECT * FROM rooms WHERE code=?").get(code);
+    const [row] = await db.query("SELECT * FROM rooms WHERE code=?", [code]);
     if (!row) throw Error();
     if (action === "dashboard" && secret === row.secret)
       return send({
@@ -116,10 +88,9 @@ export async function classroom(req, res, next) {
         reveal: Boolean(row.support & 2),
         hard: Boolean(row.support & 4),
         commitFirst: Boolean(row.support & 8),
-        results: db
-          .prepare("SELECT data FROM results WHERE code=?")
-          .all(code)
-          .map((r) => JSON.parse(r.data)),
+        results: (
+          await db.query("SELECT data FROM results WHERE code=?", [code])
+        ).map((r) => JSON.parse(r.data)),
       });
     if (action === "join") {
       if (typeof token !== "string" || !/^[0-9a-f-]{36}$/.test(token))
@@ -129,7 +100,7 @@ export async function classroom(req, res, next) {
         limited("retry:" + code + ":" + token, 20)
       )
         return throttle();
-      seat = reserve(code, token);
+      seat = await db.reserve(code, token);
       if (!seat) {
         res.statusCode = 409;
         return send({ error: "This class has reached its 999-seat limit." });
@@ -149,9 +120,12 @@ export async function classroom(req, res, next) {
         seat < 1 ||
         seat > 999 ||
         typeof token !== "string" ||
-        !db
-          .prepare("SELECT 1 FROM seats WHERE code=? AND seat=? AND token=?")
-          .get(code, seat, token)
+        !(
+          await db.query(
+            "SELECT 1 FROM seats WHERE code=? AND seat=? AND token=?",
+            [code, seat, token],
+          )
+        ).length
       )
         throw Error();
       if (limited("submit:" + code + ":" + seat, 20)) return throttle();
@@ -203,10 +177,9 @@ export async function classroom(req, res, next) {
         crisisChoice,
         feedback: String(feedback || "").slice(0, 100),
       };
-      db.prepare("INSERT OR REPLACE INTO results VALUES (?,?,?)").run(
-        code,
-        seat,
-        JSON.stringify(summary),
+      await db.query(
+        "INSERT INTO results VALUES (?,?,?) ON CONFLICT(code,seat) DO UPDATE SET data=excluded.data",
+        [code, seat, JSON.stringify(summary)],
       );
       return send({ ok: true });
     }
