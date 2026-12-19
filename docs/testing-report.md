@@ -1,0 +1,53 @@
+# Student and instructor test report
+
+Tested on 18 December 2026 against https://class.ananditaa.xyz and a local production build. The deployed application under test was commit `ae28d94e231c344ac09111bd45a2b0f3726768d3`.
+
+## Results
+
+| Check                                                  | Result                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------- |
+| Unit and storage suite                                 | 15 passed, 0 failed, 1 skipped                          |
+| Production build                                       | Passed                                                  |
+| Local desktop and mobile-layout browser suite          | 32 passed, 0 failed, 2 skipped                          |
+| Live desktop and mobile-layout classroom feature suite | 30 passed, 0 failed                                     |
+| Local concurrent joins                                 | 450 joins across three difficulties, 0 failures         |
+| Local independent student sessions                     | 15 isolated Chrome sessions across three classes passed |
+
+## Student coverage
+
+- Guided tutorial, recovery, scripted demo and report download.
+- Foundation/Mixed/Hard cases, restarting practice, varied advanced cases, and a complete mixed case with offsets, charges and rescheduling.
+- Journal sandbox balances, theme controls and keyboard shortcuts.
+- Joining a class, distinct seat allocation, retry stability and instructor-selected difficulty.
+- Pre-test, simulation, post-test and optional sharing of a summary with the instructor.
+- Commit-first setting, hint/reattempt requirements before worked solutions, hidden answer key, saved draft recovery and event navigation that preserves current work.
+- Clear explanations for unavailable classroom services and offline use; these failure conditions were simulated through request interception.
+
+## Instructor coverage
+
+- Creating a class and reopening its dashboard with the instructor key.
+- Passing difficulty and commit-first settings to learners.
+- Printable worksheets that exclude the private instructor key.
+- Reviewing a student's submitted result, projector mode and CSV export.
+- API validation of audit submissions, including rejection of an invalid reason.
+
+The live class flow exercised the deployed API and Neon-backed storage: instructor creates a class, student joins and completes the activity, student shares a summary, and instructor retrieves the result. A separate deployment verification earlier in this session also confirmed that a submitted result and seat survived a Render redeploy.
+
+## Scope and limits
+
+Desktop Chrome and Chrome at a 375 × 812 mobile viewport were tested. This is mobile-layout coverage, not a physical iPhone/Android or Safari test. Firefox and WebKit were not run.
+
+The dedicated PostgreSQL unit integration test was skipped because no separate `TEST_DATABASE_URL` was supplied for that local run. Live classroom tests did exercise the deployed PostgreSQL backend. The two skipped browser tests are intentional mobile exclusions for concurrency tests already executed on desktop. Concurrency/load tests ran locally, not against the free public service.
+
+Test classes on the live service follow the normal seven-day expiry policy. No learner names or real student data were needed. These checks verify the listed software workflows; they do not establish learning gains, equal difficulty across cases, accessibility certification, or performance under a full real-world classroom load.
+
+## Reproduce
+
+```sh
+npm test
+npm run build
+npx playwright test --project=desktop --project=mobile
+TEST_BASE_URL=https://class.ananditaa.xyz npx playwright test e2e/classroom.spec.js --project=desktop --project=mobile --workers=2
+```
+
+The last command writes test classes and reports to the chosen deployment. For isolated PostgreSQL storage testing, set `TEST_DATABASE_URL` to a dedicated test database and run `npm test -- tests/classroom-store.test.js`.
