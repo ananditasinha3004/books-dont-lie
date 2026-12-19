@@ -1638,12 +1638,36 @@ summary {
   text-transform: capitalize;
 }
 .audit-actions {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-content: stretch;
+  gap: 13px;
 }
 .audit-actions label {
   display: grid;
   gap: 6px;
   width: 100%;
+  grid-column: 1 / -1;
+}
+.audit-actions fieldset {
+  grid-column: 1 / -1;
+  border: 1px solid #668375;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin: 0;
+}
+.audit-actions fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+}
+.audit-actions button {
+  min-height: 44px;
+  font-size: 13px;
+}
+.audit-actions button:disabled {
+  opacity: 0.65;
 }
 .audit-actions textarea {
   min-height: 60px;
@@ -2131,6 +2155,14 @@ summary {
     display: none;
   }
 }
+@media (max-width: 600px) {
+  .audit-actions {
+    grid-template-columns: 1fr;
+  }
+  .audit-actions button {
+    width: 100%;
+  }
+}
 .page-back {
   display: inline-flex;
   align-items: center;
@@ -2268,21 +2300,109 @@ summary {
   text-align: left;
 }
 .audit-actions fieldset label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .audit-actions select {
   max-width: 100%;
   padding: 8px;
 }
-.class-created, .server-waking, .reconciliation, .advisor-draft-review, .advisor-scorecard, .advisor-questions, .cash-profit-lesson {
+.class-created,
+.server-waking,
+.reconciliation,
+.cash-profit-lesson {
   border: 1px solid #b7cfbd;
   border-radius: 10px;
   background: #eff8f1;
+  color: #173b2a;
   padding: 12px 16px;
   margin: 12px 0;
 }
-.class-created strong { user-select: all; overflow-wrap: anywhere; }
-.server-waking progress { width: 100%; }
-.transfer-task label { display: block; margin: 8px 0; }
-.transfer-task textarea { width: 100%; min-height: 75px; }
-@media print { .class-created { display: none !important; } }
+.dark
+  :is(.class-created, .server-waking, .reconciliation, .cash-profit-lesson) {
+  background: #284735;
+  border-color: #729681;
+  color: #f0f8f2;
+}
+.advisor-scorecard,
+.advisor-draft-review,
+.advisor-questions {
+  border: 1px solid #608874;
+  border-radius: 8px;
+  background: #294537;
+  color: #f1f8f3;
+  padding: 13px 16px;
+  margin: 16px 0;
+}
+.advisor-scorecard {
+  display: grid;
+  gap: 4px;
+}
+.advisor-scorecard span {
+  color: #b9dcc6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.advisor-scorecard strong {
+  color: #fff;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.advisor-scorecard small {
+  color: #d8eadf;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.advisor-trust,
+.advisor-question-label {
+  display: grid;
+  gap: 8px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.advisor-trust {
+  margin: 18px 0;
+}
+.advisor-trust select,
+.advisor-question-label select {
+  display: block;
+  width: min(100%, 360px);
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #a6c4b2;
+  border-radius: 6px;
+  background: #fff;
+  color: #172b20;
+}
+.dark .advisor-trust select,
+.dark .advisor-question-label select {
+  background: #244435;
+  color: #fff;
+  border-color: #98bfa6;
+}
+.advisor-questions p {
+  margin: 10px 0 0;
+  line-height: 1.5;
+}
+.class-created strong {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.server-waking progress {
+  width: 100%;
+}
+.transfer-task label {
+  display: block;
+  margin: 8px 0;
+}
+.transfer-task textarea {
+  width: 100%;
+  min-height: 75px;
+}
+@media print {
+  .class-created {
+    display: none !important;
+  }
+}
