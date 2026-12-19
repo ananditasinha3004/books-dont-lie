@@ -64,6 +64,10 @@ async function play(page, scenario, demo, commitFirst = false) {
         await page.getByLabel("Account row 2").selectOption("Owner Capital");
         await page.getByLabel("Amount row 1").fill("100");
         await page.getByLabel("Amount row 2").fill("100");
+        await page
+          .getByRole("group", { name: "Side row 1" })
+          .getByRole("radio", { name: "DR" })
+          .check();
         await expect(commit).toBeDisabled();
         await page
           .getByRole("group", { name: "Side row 2" })
@@ -213,6 +217,23 @@ test("scripted demo, tutorial recovery and download", async ({ page }) => {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /Export summary/ }).click();
   expect((await download).suggestedFilename()).toMatch(/csv$/);
+});
+
+test("two generated practice cases complete through their reports", async ({
+  browser,
+}) => {
+  for (const difficulty of ["guided", "hard"]) {
+    const page = await browser.newPage();
+    await page.goto("/");
+    await page.getByLabel("Practice difficulty").selectOption(difficulty);
+    await page.getByRole("button", { name: "New practice case" }).click();
+    const config = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("active-v8")).config,
+    );
+    await play(page, makeCase(config.seed, null, difficulty, 2), false);
+    await expect(page.locator(".completion-metrics")).toBeVisible();
+    await page.close();
+  }
 });
 
 test("audit record and trust control stay readable in both themes on mobile", async ({
@@ -415,6 +436,11 @@ test("sandbox balances, theme and shortcuts", async ({ page }) => {
   await page.getByLabel("Account row 2").selectOption("Owner Capital");
   for (const i of [1, 2])
     await page.getByLabel("Amount row " + i).fill("12500");
+  for (const i of [1, 2])
+    await page
+      .getByRole("group", { name: "Side row " + i })
+      .getByRole("radio", { name: "DR" })
+      .check();
   await page.keyboard.press("Alt+Enter");
   await expect(page.getByRole("status")).toContainText("must match");
   await page.getByRole("radio", { name: "CR" }).last().check();

@@ -59,3 +59,9 @@ The four-audit assignment is checked over 5,000 deterministic seeds for a varyin
 ## Stepped audit verification (19 December 2026)
 
 After the four-step UI and structured audit record were added, `npm test` passed 16 tests with the optional PostgreSQL test skipped. `npm run build` passed. The complete local Playwright desktop and 375-pixel mobile suite passed 38 tests, with two desktop-only concurrency tests intentionally skipped on mobile. The load test assigned 450 seats across three classes with no join failures. Browser coverage includes hidden proposal until trust selection, both decisions, a keyboard-only audit, class audit placement, payload validation, a class CSV with aggregate timing, and no per-learner timing column. The walkthrough video was regenerated from the current production build. These results are local; the live deployment requires a separate check after publishing.
+
+## Final local regression pass (19 December 2026)
+
+On the final release candidate, `npm test` passed 17 tests, with the dedicated PostgreSQL integration test skipped because `TEST_DATABASE_URL` was not supplied. `npm run build` passed. The desktop and 375-pixel mobile Chrome Playwright suite passed 44 tests, with two desktop-only concurrency tests skipped on mobile. The concurrency test assigned 450 seats without failures; 15 independent Chrome sessions also passed.
+
+New browser checks completed generated Foundation and Hard cases through their reports, resumed an audit after both refresh and home navigation, rejected unused journal rows and zero amounts, and confirmed that a double click posts only once. The suite also covered the existing tutorial, sandbox, class creation and submission, instructor dashboard, CSV export, audit placement, keyboard flow, and full mixed case. These results are from a local production build; the deployed release is verified separately after publishing.

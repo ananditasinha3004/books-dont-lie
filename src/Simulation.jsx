@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { money, blankLine } from "./shared";
 import { balances } from "./lib/cases";
-import { applyEntry, buildStatements, normalizeLines } from "./lib/accounting";
+import {
+  applyEntry,
+  buildStatements,
+  journalIssue,
+  normalizeLines,
+} from "./lib/accounting";
 function Delta({ value }) {
   return value ? (
     <span className="delta" key={value}>
@@ -87,15 +92,11 @@ export function Sandbox({ accounts, close }) {
       ? buildStatements(history.at(-2)?.ledger || {}, accounts)
       : null;
   function post() {
+    const issue = journalIssue(lines);
+    if (issue) return M(issue.message);
     const entry = normalizeLines(lines);
-    if (
-      entry.length !== lines.length ||
-      entry.some((l) => !Number.isSafeInteger(l.amount) || l.amount > 1e10) ||
-      new Set(entry.map((l) => l.account)).size !== entry.length
-    )
-      return M(
-        "Choose a different account on each row and enter positive whole rupees up to ₹10 billion.",
-      );
+    if (new Set(entry.map((l) => l.account)).size !== entry.length)
+      return M("Use a different account on each row.");
     const next = applyEntry(ledger, entry);
     if (!buildStatements(next, accounts).balanced)
       return M("Debits and credits must match.");
@@ -249,7 +250,8 @@ export function JournalBuilder({
           <input
             aria-label={`Amount row ${index + 1}`}
             type="number"
-            min="0"
+            min="1"
+            step="1"
             placeholder="0"
             value={line.amount}
             disabled={disabled}
