@@ -2,6 +2,7 @@ export default {
   testDir: "e2e",
   use: {
     launchOptions: { slowMo: process.env.APP_DEMO ? 150 : 0 },
+    video: process.env.APP_DEMO ? "on" : "off",
     baseURL: process.env.TEST_BASE_URL || "http://127.0.0.1:5192",
   },
   webServer: process.env.TEST_BASE_URL

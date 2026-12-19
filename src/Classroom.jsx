@@ -32,6 +32,7 @@ export function Room({ teacher, onJoin, onClose }) {
   const [busy, B] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [commitFirst, setCommitFirst] = useState(false);
+  const [auditStartAfter, setAuditStartAfter] = useState(2);
   const [hard, setHard] = useState(false);
   const [auto, setAuto] = useState(true);
   const [projector, setProjector] = useState(false);
@@ -64,6 +65,7 @@ export function Room({ teacher, onJoin, onClose }) {
         reveal,
         hard,
         commitFirst,
+        auditStartAfter,
       });
       if (action === "create") {
         C(data.code);
@@ -77,6 +79,7 @@ export function Room({ teacher, onJoin, onClose }) {
         setReveal(data.reveal);
         setHard(data.hard);
         setCommitFirst(data.commitFirst);
+        setAuditStartAfter(data.auditStartAfter);
       }
       if (action === "join") {
         S(data.seat);
@@ -92,6 +95,7 @@ export function Room({ teacher, onJoin, onClose }) {
     seedFor(code, Number.isInteger(seat) && seat > 0 && seat <= 999 ? seat : 1),
     null,
     support ? "guided" : hard ? "hard" : "standard",
+    auditStartAfter,
   );
   const totals = {};
   results?.forEach((r) =>
@@ -157,7 +161,23 @@ export function Room({ teacher, onJoin, onClose }) {
             />{" "}
             Commit own entry before seeing the advisor
           </label>
-          <button disabled={busy} onClick={() => run("create")}>Create a new class</button>
+          <label>
+            Start audits after entries{" "}
+            <select
+              aria-label="Start audits after entries"
+              value={auditStartAfter}
+              onChange={(e) => setAuditStartAfter(Number(e.target.value))}
+            >
+              <option value={0}>
+                0 · An early correct audit can build trust
+              </option>
+              <option value={1}>1</option>
+              <option value={2}>2 · Recommended</option>
+            </select>
+          </label>
+          <button disabled={busy} onClick={() => run("create")}>
+            Create a new class
+          </button>
           <button onClick={() => setTeacherStep("reopen")}>
             Reopen an existing class
           </button>
@@ -187,10 +207,21 @@ export function Room({ teacher, onJoin, onClose }) {
         {teacher && teacherStep === "created" && (
           <div className="class-created" role="status">
             <h3>✓ Class created</h3>
-            <p>Share this class code with students: <strong>{code}</strong></p>
-            <button onClick={() => navigator.clipboard?.writeText(code)}>Copy class code</button>
-            <p>Save this private instructor key to reopen the dashboard: <strong>{secret}</strong></p>
+            <p>
+              Share this class code with students: <strong>{code}</strong>
+            </p>
+            <button onClick={() => navigator.clipboard?.writeText(code)}>
+              Copy class code
+            </button>
+            <p>
+              Save this private instructor key to reopen the dashboard:{" "}
+              <strong>{secret}</strong>
+            </p>
             <p>Students also need this app address: {location.origin}</p>
+            <p>
+              Audits start after {auditStartAfter}{" "}
+              {auditStartAfter === 1 ? "entry" : "entries"}.
+            </p>
           </div>
         )}
         {teacher && teacherStep === "reopen" && (
@@ -228,11 +259,19 @@ export function Room({ teacher, onJoin, onClose }) {
             with the instructor. Each seat keeps its latest submission.
           </p>
         )}
-        <button disabled={busy} onClick={() => run(teacher ? "dashboard" : "join")}>
+        <button
+          disabled={busy}
+          onClick={() => run(teacher ? "dashboard" : "join")}
+        >
           {teacher ? "Open or refresh dashboard" : "Join and start pre-test"}
         </button>
       </div>
-      {busy && <div className="server-waking" role="status"><p>Waking the server, about a minute on the first visit…</p><progress /></div>}
+      {busy && (
+        <div className="server-waking" role="status">
+          <p>Waking the server, about a minute on the first visit…</p>
+          <progress />
+        </div>
+      )}
       <p role="alert">{error}</p>
       {teacher && results && (
         <>
@@ -416,14 +455,84 @@ function exportClass(results) {
     "learnerConfidences",
     "aiConfidences",
     "auditReasonsCorrect",
+    "auditTrustBefore",
+    "auditEvidenceIds",
+    "auditQuestionsAsked",
+    "auditDecisionChangedAfterQuestion",
+    "classAvgTimeToDecisionSeconds",
+    "classQuestionAskedAccuracy",
+    "classNoQuestionAccuracy",
+    "classAcceptanceByConfidenceBand",
+    "classAcceptanceByErrorType",
     "audits",
     "errors",
     "feedback",
   ];
+  const allAudits = results.flatMap((r) => r.audits || []);
+  const measured = allAudits.filter((a) => a.auditVersion === 2);
+  const accuracy = (rows) =>
+    rows.length
+      ? Math.round(
+          (100 *
+            rows.filter(
+              (a) => (a.decision === "accepted") === (a.verdict === "correct"),
+            ).length) /
+            rows.length,
+        )
+      : "";
+  const acceptance = (rows) =>
+    rows.length
+      ? Math.round(
+          (100 * rows.filter((a) => a.decision === "accepted").length) /
+            rows.length,
+        )
+      : null;
+  const classAggregates = {
+    classAvgTimeToDecisionSeconds: measured.length
+      ? Math.round(
+          measured.reduce((s, a) => s + a.timeToDecision, 0) / measured.length,
+        )
+      : "",
+    classQuestionAskedAccuracy: accuracy(
+      measured.filter((a) => a.questionsAsked.length),
+    ),
+    classNoQuestionAccuracy: accuracy(
+      measured.filter((a) => !a.questionsAsked.length),
+    ),
+    classAcceptanceByConfidenceBand: JSON.stringify(
+      Object.fromEntries(
+        [
+          [55, 69],
+          [70, 84],
+          [85, 99],
+        ].map(([lo, hi]) => [
+          `${lo}-${hi}`,
+          acceptance(
+            allAudits.filter(
+              (a) => a.claimedConfidence >= lo && a.claimedConfidence <= hi,
+            ),
+          ),
+        ]),
+      ),
+    ),
+    classAcceptanceByErrorType: JSON.stringify(
+      Object.fromEntries(
+        [
+          ...new Set(
+            allAudits.filter((a) => a.errorType).map((a) => a.errorType),
+          ),
+        ].map((type) => [
+          type,
+          acceptance(allAudits.filter((a) => a.errorType === type)),
+        ]),
+      ),
+    ),
+  };
   results = results.map((r) => {
     const audits = r.audits || [];
     return {
       ...r,
+      ...classAggregates,
       ...Object.fromEntries(
         Object.entries({
           auditVerdicts: "verdict",
@@ -434,6 +543,10 @@ function exportClass(results) {
           learnerConfidences: "learnerConfidence",
           aiConfidences: "claimedConfidence",
           auditReasonsCorrect: "reasonCorrect",
+          auditTrustBefore: "trust",
+          auditEvidenceIds: "evidenceId",
+          auditQuestionsAsked: "questionsAsked",
+          auditDecisionChangedAfterQuestion: "decisionChangedAfterQuestion",
         }).map(([column, key]) => [
           column,
           JSON.stringify(audits.map((a) => a[key])),
@@ -453,7 +566,15 @@ function exportClass(results) {
     ...results.map((r) =>
       columns
         .map((k) =>
-          cell(["errors", "audits"].includes(k) ? JSON.stringify(r[k]) : r[k]),
+          cell(
+            k === "audits"
+              ? JSON.stringify(
+                  (r.audits || []).map(({ timeToDecision, ...audit }) => audit),
+                )
+              : k === "errors"
+                ? JSON.stringify(r.errors)
+                : r[k],
+          ),
         )
         .join(","),
     ),

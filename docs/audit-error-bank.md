@@ -1,25 +1,25 @@
 # Scripted advisor error bank
 
-Each seeded case contains four audits: either two correct and two flawed, or one correct and three flawed. Events are selected from a seeded ranking so seats see varied positions and mixes. Assignments and amounts are reproducible from the case seed. The tutorial uses seed zero. No external model calls occur.
+The advisor is deterministic. No live AI call is made. Each case has four seeded audits: either two correct and two flawed, or one correct and three flawed. Classroom and practice cases begin auditing after two entries by default; instructors may choose zero, one or two entries. The guided tutorial keeps an early correct example to show how a plausible advisor can earn trust before a later error. The order and mix vary by seat.
 
-| Variant | Event | Learning point |
+| Variant | Event | Flaw to check |
 | --- | --- | --- |
-| wrong_account | Sale | An unpaid invoice increases receivables, not cash. |
-| wrong_side | Depreciation | Equal totals do not prove that debit and credit directions are right. |
-| wrong_treatment | Equipment purchase | Equipment is an asset used over future periods, not an immediate expense. |
-| invented_fact | Inventory purchase | Do not assume an advance payment absent from the event. |
-| timing | Depreciation | Record the requested month, not twelve months at once. |
-| correct | Owner funding | Match deposits, loans and contributed materials to the event. |
-| correct | Cost of goods sold | Goods used in the delivered order become an expense. |
-| correct | Rent | Separate current rent, prepayments and unpaid balances. |
-| correct | Collection | Settle the existing invoice; distinguish any fee or discount. |
+| `wrong_account` | Credit sale | An unpaid invoice is posted to Cash instead of Accounts Receivable. |
+| `wrong_side` | Depreciation | Debits and credits are reversed even though totals balance. |
+| `wrong_treatment` | Equipment purchase | A long-lived asset is charged as a current expense. |
+| `wrong_explanation` | Rent | This month's rent is called a future advance and posted to Prepaid Rent. |
+| `invented_fact` | Inventory purchase | The advisor claims a supplier advance that the event never mentions. |
+| `timing` | Depreciation | Twelve months are charged for a one-month event. |
+| `wrong_amount` | Inventory consumed | ₹1,000 is added beyond the stated amount. |
+| `missing_leg` | Split sale or material use | A separate payment, offset or expense line is omitted and folded into another line. |
+| correct | Funding, cost, rent, collection | Accounts, sides and amounts match the event. |
 
-Each flawed proposal differs from the correct entry. Proposal lines and amounts derive from seeded solutions; timing multiplies the monthly amount by twelve. Flawed line indices are zero based.
+Every rationale begins with a sentence from that learner's seeded event and then explains the advisor's proposed treatment. Flawed rationales contain their specific mistake. Evidence choices are the event's sentences plus “Nothing in the event supports it.” The answer bank, proposal and evidence options are public code, so this is a formative exercise.
 
-The audit shape is `{ id, slot, verdict, errorType, claimedConfidence, rationale, proposal, flawedLines, explanation, effectIfAccepted }`. Legacy `valid` and `wrongLines` aliases support existing instructor views. `effectIfAccepted` uses the unchanged accounting engine. The interactive reveal recomputes both alternatives from the learner's ledger at the decision, including any cash-crisis choice.
+## Learner flow
 
-Learners mark lines, choose a reason and rate confidence before committing Accept or Reject. The optional instructor setting requires a balanced draft before displaying advice. Each row needs a distinct account and a positive whole rupee amount. Debits and credits must be equal. A balanced draft may still contain conceptual mistakes. It does not post the draft. The scripted advisor also reviews the draft, sometimes inaccurately. Learners can ask fixed follow-up questions. Accepting a flawed proposal can post the flawed entry; the cash crisis compares books to bank cash.
+The learner rates trust before the proposal appears. They then inspect a journal table, compare it with the event, and may ask three fixed questions. After accepting or rejecting, they see an “If accepted” books preview. A rejection asks them to mark incorrect lines or “Something is missing,” choose a reason, and prepare a balanced repair. Both paths collect an evidence choice and confidence before the verdict appears. The existing journal builder posts the final entry after the reveal. Commit-first mode asks for a balanced draft before the advisor sequence.
 
-Accepting flawed advice indicates automation bias; rejecting correct advice can indicate algorithm aversion. These outcomes are descriptive, not a psychological diagnosis. Both verdicts use the same 55–99% confidence range. The case seed and event position determine the displayed percentage. Ask learners which transaction details support their decision even when the advisor sounds confident. The advisor is scripted for consistent instruction and reproducibility.
+The audit record includes `trust`, `decision`, `linesMarked` (line numbers or `missing`), `reason`, `evidenceId`, `questionsAsked`, `decisionChangedAfterQuestion`, `learnerConfidence`, `timeToDecision`, and the seeded advisor confidence. Written drafts and any explanation text stay out of class submissions. The server validates audit IDs, options and ranges against the assigned case. Older class summaries remain readable; the browser starts a clean version 8 attempt rather than mixing old and new audit flows.
 
-Reports distinguish caught errors, misses, false alarms and correct trust, plus reason identification. Class aggregates use submitted summaries only. The server validates audit IDs and responses against the assigned case and derives correctness itself. It stores no written evidence or draft entries. Older submissions without audit records remain supported; their missing measures are not treated as zero performance. Schema version 7 starts a clean saved attempt to avoid mixing old cases with new audits.
+Reports distinguish caught, missed, false alarm and correct trust. The instructor dashboard also groups acceptance by advisor confidence and error type, learner confidence against correctness, and questions asked against decision accuracy. Timing appears only as a class aggregate, not as an individual score. Four decisions cannot support a stable personal rate. No causal learning gain or case equivalence has been established in a learner study.

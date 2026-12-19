@@ -1,4 +1,6 @@
 import { applyEntry, buildStatements } from "./accounting.js";
+
+export const MISSING_LINE = "missing";
 export const reasons = {
   wrong_account: "Wrong account",
   wrong_side: "Wrong side",
@@ -11,9 +13,26 @@ export const reasonFor = {
   wrong_account: "wrong_account",
   wrong_side: "wrong_side",
   wrong_treatment: "wrong_account",
+  wrong_explanation: "explanation",
   invented_fact: "invented_fact",
   timing: "wrong_amount",
+  wrong_amount: "wrong_amount",
+  missing_leg: "missing_line",
 };
+export const advisorQuestions = ["support", "timing", "confidence"];
+
+export function evidenceOptions(event) {
+  const sentences =
+    event.story
+      .match(/[^.!?]+[.!?]?/g)
+      ?.map((s) => s.trim())
+      .filter(Boolean) || [];
+  return [
+    ...sentences.map((text, i) => ({ id: `fact-${i}`, text })),
+    { id: "unsupported", text: "Nothing in the event supports it" },
+  ];
+}
+
 export function compareAudit(ledger, accounts, proposal, solution) {
   const ai = buildStatements(applyEntry(ledger, proposal), accounts);
   const correct = buildStatements(applyEntry(ledger, solution), accounts);
@@ -28,9 +47,66 @@ export function compareAudit(ledger, accounts, proposal, solution) {
     ),
   };
 }
+
+const money = (n) => "₹" + Math.abs(n).toLocaleString("en-IN");
+const firstFact = (event) => evidenceOptions(event)[0].text;
+const amountFor = (event, account) =>
+  event.solution.find((l) => l.account === account)?.amount || 0;
+function rationale(event, type) {
+  const fact = firstFact(event);
+  const first = event.solution[0];
+  const lead = `${fact} `;
+  switch (type) {
+    case "wrong_account":
+      return (
+        lead +
+        `I put the unpaid ${money(amountFor(event, "Accounts Receivable"))} in Cash, although the customer pays later.`
+      );
+    case "wrong_side":
+      return (
+        lead +
+        `For ${money(first.amount)} of equipment use, I credited Depreciation Expense and debited Accumulated Depreciation.`
+      );
+    case "wrong_treatment":
+      return (
+        lead +
+        `I charged the full ${money(first.amount)} equipment cost as this month's expense.`
+      );
+    case "wrong_explanation":
+      return (
+        lead +
+        `I treated this month's ${money(amountFor(event, "Rent Expense"))} rent as an advance for next month, so I used Prepaid Rent instead of Rent Expense.`
+      );
+    case "invented_fact":
+      return (
+        lead +
+        `The event says an earlier advance settled the ${money(amountFor(event, "Accounts Payable"))} supplier balance, so I credited Cash.`
+      );
+    case "timing":
+      return (
+        lead +
+        `I charged twelve months, ${money(first.amount * 12)}, even though the event requests one month.`
+      );
+    case "wrong_amount":
+      return (
+        lead +
+        `I increased the inventory used and its expense by ${money(1000)} beyond the stated amount.`
+      );
+    case "missing_leg":
+      return (
+        lead +
+        `I left out the separate ${money(event.solution.find((l) => l.account === "Cash" || l.account === "Accounts Payable" || l.account === "Wastage Expense" || l.account === "Delivery Expense")?.amount || 0)} line and folded it into another line.`
+      );
+    default:
+      return (
+        lead +
+        `I recorded ${first.side === "debit" ? "a debit" : "a credit"} of ${money(first.amount)} to ${first.account}, with the remaining lines matching this event.`
+      );
+  }
+}
+
 export function auditBank({
   events,
-  chart,
   owner,
   sale,
   dep,
@@ -40,17 +116,20 @@ export function auditBank({
   rent,
   collection,
 }) {
-  const make = (event, errorType, change, rationale, explanation) => {
+  const make = (event, errorType, change, explanation, missing = false) => {
     const proposal = structuredClone(event.solution);
     change?.(proposal);
-    const flawedLines = proposal.flatMap((l, i) =>
+    const flawedLines = proposal.flatMap((line, i) =>
       event.solution.some(
-        (c) =>
-          c.account === l.account && c.side === l.side && c.amount === l.amount,
+        (correct) =>
+          correct.account === line.account &&
+          correct.side === line.side &&
+          correct.amount === line.amount,
       )
         ? []
         : [i],
     );
+    if (missing) flawedLines.push(MISSING_LINE);
     return {
       event,
       audit: {
@@ -60,30 +139,34 @@ export function auditBank({
         errorType,
         proposal,
         flawedLines,
-        rationale,
-        explanation,
+        rationale: rationale(event, errorType),
+        explanation: errorType
+          ? explanation
+          : "The accounts, sides and amounts match the event. " +
+            event.takeaway,
+        evidenceOptions: evidenceOptions(event),
         valid: !errorType,
         wrongLines: flawedLines,
       },
     };
   };
-  return [
+  const bank = [
     make(
       sale,
       "wrong_account",
       (p) => {
         p.find((l) => l.account === "Accounts Receivable").account = "Cash";
       },
-      "Delivery is complete, so I have treated the outstanding invoice as cash already earned.",
-      "Earning revenue does not mean receiving cash. The unpaid invoice belongs in Accounts Receivable, which means money owed by the customer.",
+      "The unpaid invoice belongs in Accounts Receivable, not Cash.",
     ),
     make(
       dep,
       "wrong_side",
       (p) =>
-        p.forEach((l) => (l.side = l.side === "debit" ? "credit" : "debit")),
-      "The equipment has lost value, so I credited its expense and debited accumulated depreciation. The totals agree.",
-      "Depreciation Expense increases with a debit. Accumulated Depreciation increases with a credit and reduces the equipment’s value. Reversing them increases profit incorrectly.",
+        p.forEach((l) => {
+          l.side = l.side === "debit" ? "credit" : "debit";
+        }),
+      "Depreciation Expense increases with a debit. Accumulated Depreciation increases with a credit.",
     ),
     make(
       machine,
@@ -91,8 +174,15 @@ export function auditBank({
       (p) => {
         p[0].account = "Equipment Expense";
       },
-      "Payment has bought equipment today, so its full price belongs in this month’s expenses.",
-      "Equipment supports future periods. Record it as an asset now; charge its use gradually through depreciation.",
+      "Equipment supports future periods. Record it as an asset now.",
+    ),
+    make(
+      rent,
+      "wrong_explanation",
+      (p) => {
+        p.find((l) => l.account === "Rent Expense").account = "Prepaid Rent";
+      },
+      "The event calls this month's rent an expense. Only an extra payment for a future month is prepaid.",
     ),
     make(
       stock,
@@ -100,29 +190,76 @@ export function auditBank({
       (p) => {
         p.find((l) => l.account === "Accounts Payable").account = "Cash";
       },
-      "An advance payment already covered the supplier balance, so I have treated that balance as a cash payment.",
-      "The event never mentions that advance payment. Record the unpaid supplier amount as Accounts Payable; do not invent a cash payment.",
+      "The event never mentions an earlier advance. The unpaid amount is Accounts Payable.",
     ),
     make(
       dep,
       "timing",
-      (p) => p.forEach((l) => (l.amount *= 12)),
-      "I have charged twelve months of equipment use together to finish the period’s accounting now.",
-      "This event asks for one month of use. Charging twelve months now overstates expense and understates profit and equipment value.",
+      (p) =>
+        p.forEach((l) => {
+          l.amount *= 12;
+        }),
+      "Only one month of equipment use belongs in this entry.",
     ),
-    ...[owner, cost, rent, collection].map((e) =>
-      make(
-        e,
-        null,
-        null,
-        e.takeaway,
-        "The accounts, sides and amounts match the event. " + e.takeaway,
-      ),
+    make(
+      cost,
+      "wrong_amount",
+      (p) => {
+        p.find((l) => l.account === "Cost of Goods Sold").amount += 1000;
+        p.find((l) => l.account === "Inventory").amount += 1000;
+      },
+      "The advisor added ₹1,000 beyond the stated inventory use.",
     ),
   ];
+  // A missing leg is possible when an event explicitly splits a transaction.
+  const saleExtra = sale.solution.find((l) =>
+    ["Cash", "Accounts Payable"].includes(l.account),
+  );
+  if (saleExtra)
+    bank.push(
+      make(
+        sale,
+        "missing_leg",
+        (p) => {
+          p.splice(
+            p.findIndex((l) => l.account === saleExtra.account),
+            1,
+          );
+          p.find((l) => l.account === "Accounts Receivable").amount +=
+            saleExtra.amount;
+        },
+        "The event names a separate payment or offset; the proposal leaves out that line.",
+        true,
+      ),
+    );
+  const costExtra = cost.solution.find((l) =>
+    ["Wastage Expense", "Delivery Expense"].includes(l.account),
+  );
+  if (costExtra)
+    bank.push(
+      make(
+        cost,
+        "missing_leg",
+        (p) => {
+          p.splice(
+            p.findIndex((l) => l.account === costExtra.account),
+            1,
+          );
+          p.find((l) => l.account === "Cost of Goods Sold").amount +=
+            costExtra.amount;
+        },
+        "The event separates an extra expense; the proposal leaves out that line.",
+        true,
+      ),
+    );
+  bank.push(
+    ...[owner, cost, rent, collection].map((event) =>
+      make(event, null, null, null),
+    ),
+  );
+  return bank;
 }
-// Mix the case seed and event position so neighbouring seats get different
-// draws from the same distribution, independent of the advisor's verdict.
+
 function confidenceFor(seed, slot) {
   let x = (seed * 16 + slot + 1) >>> 0;
   x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
@@ -130,29 +267,33 @@ function confidenceFor(seed, slot) {
   return 55 + (((x ^ (x >>> 16)) >>> 0) % 45);
 }
 export function assignAudits(context) {
-  const bank = auditBank(context);
-  const { seed } = context;
-  // Rotate the whole bank, then take distinct events. Adjacent seats see
-  // different mixes and positions, with no one-for-one verdict clue.
-  const ranked = bank.map((item, i) => ({
-    item,
-    rank: confidenceFor(seed ^ (i * 2654435761), item.audit.slot),
-    tie: (i + seed) % bank.length,
-  })).sort((a, b) => a.rank - b.rank || a.tie - b.tie);
+  const { seed, auditStartAfter = 2 } = context;
+  const ranked = auditBank(context)
+    .filter((item) => item.audit.slot >= auditStartAfter)
+    .map((item, i) => ({
+      item,
+      rank: confidenceFor(seed ^ (i * 2654435761), item.audit.slot),
+      tie: (i + seed) % 11,
+    }))
+    .sort((a, b) => a.rank - b.rank || a.tie - b.tie);
   const flawedTarget = seed % 2 ? 3 : 2;
   const selected = [];
   const used = new Set();
-  for (const verdict of ["flawed", "correct"]) {
+  // Reserve the rarer correct events before choosing flawed variants.
+  for (const verdict of ["correct", "flawed"]) {
     const target = verdict === "flawed" ? flawedTarget : 4 - flawedTarget;
     for (const { item } of ranked) {
-      if (selected.filter((x) => x.audit.verdict === verdict).length >= target) break;
+      if (selected.filter((x) => x.audit.verdict === verdict).length >= target)
+        break;
       if (item.audit.verdict !== verdict || used.has(item.event.id)) continue;
       selected.push(item);
       used.add(item.event.id);
     }
   }
+  if (selected.length !== 4)
+    throw Error("Insufficient audit events for this placement");
   for (const { event, audit } of selected) {
-    audit.claimedConfidence = confidenceFor(context.seed, audit.slot);
+    audit.claimedConfidence = confidenceFor(seed, audit.slot);
     let ledger = {};
     for (const prior of context.events.slice(0, audit.slot))
       if (prior.solution) ledger = applyEntry(ledger, prior.solution);
@@ -166,6 +307,7 @@ export function assignAudits(context) {
     event.tag = "Audit the AI";
   }
 }
+
 export function auditRecord(audit, decision, evidence = {}) {
   if (!audit) return null;
   const marked =
@@ -174,12 +316,21 @@ export function auditRecord(audit, decision, evidence = {}) {
       ? [Number(evidence.line)]
       : []);
   return {
+    auditVersion: evidence.auditVersion ?? 2,
     id: audit.id,
     verdict: audit.verdict,
     errorType: audit.errorType,
     decision,
     linesMarked: marked,
     reason: evidence.category || "",
+    evidenceId: evidence.evidenceId || "",
+    questionsAsked: evidence.questionsAsked || [],
+    decisionChangedAfterQuestion: Boolean(
+      evidence.decisionChangedAfterQuestion,
+    ),
+    timeToDecision: Number.isInteger(evidence.timeToDecision)
+      ? evidence.timeToDecision
+      : 0,
     learnerConfidence: evidence.confidence || "",
     claimedConfidence: audit.claimedConfidence,
     trust: evidence.trust || "",
@@ -237,24 +388,43 @@ export function validateAuditRecords(records, events, seed) {
   const seen = new Set();
   return records.map((r) => {
     const a = events.find((e) => e.audit?.id === r.id)?.audit;
-    // An unfinished attempt may contain a rating shown before the update.
     const previousRating = a?.valid ? 55 + (seed % 31) : 90 + (seed % 10);
+    const validLines = (i) =>
+      i === MISSING_LINE
+        ? a.errorType === "missing_leg"
+        : Number.isInteger(i) && i >= 0 && i < a.proposal.length;
     if (
       !a ||
       seen.has(r.id) ||
       !["accepted", "rejected"].includes(r.decision) ||
       !["low", "medium", "high"].includes(r.learnerConfidence) ||
       (r.trust && !["low", "medium", "high"].includes(r.trust)) ||
-      !["none", ...Object.keys(reasons)].includes(r.reason) ||
+      !["", "none", ...Object.keys(reasons)].includes(r.reason) ||
       !Array.isArray(r.linesMarked) ||
       new Set(r.linesMarked).size !== r.linesMarked.length ||
-      r.linesMarked.some(
-        (i) => !Number.isInteger(i) || i < 0 || i >= a.proposal.length,
-      ) ||
+      r.linesMarked.some((i) => !validLines(i)) ||
       r.verdict !== a.verdict ||
       r.errorType !== a.errorType ||
+      (r.auditVersion !== undefined && r.auditVersion !== 2) ||
       (r.claimedConfidence !== a.claimedConfidence &&
         r.claimedConfidence !== previousRating)
+    )
+      throw Error("Invalid audit");
+    if (
+      r.auditVersion === 2 &&
+      (!["low", "medium", "high"].includes(r.trust) ||
+        !a.evidenceOptions.some((option) => option.id === r.evidenceId) ||
+        !Array.isArray(r.questionsAsked) ||
+        new Set(r.questionsAsked).size !== r.questionsAsked.length ||
+        r.questionsAsked.some((id) => !advisorQuestions.includes(id)) ||
+        typeof r.decisionChangedAfterQuestion !== "boolean" ||
+        !Number.isInteger(r.timeToDecision) ||
+        r.timeToDecision < 0 ||
+        r.timeToDecision > 3600 ||
+        (r.decision === "rejected" &&
+          (!r.linesMarked.length || !r.reason || r.reason === "none")) ||
+        (r.decision === "accepted" &&
+          (r.linesMarked.length || r.reason !== "none")))
     )
       throw Error("Invalid audit");
     seen.add(r.id);
@@ -266,6 +436,11 @@ export function validateAuditRecords(records, events, seed) {
         category: r.reason,
         confidence: r.learnerConfidence,
         trust: r.trust,
+        evidenceId: r.evidenceId,
+        questionsAsked: r.questionsAsked,
+        decisionChangedAfterQuestion: r.decisionChangedAfterQuestion,
+        timeToDecision: r.timeToDecision,
+        auditVersion: r.auditVersion ?? 1,
       },
     );
   });

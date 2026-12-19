@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { compareAudit, reasons } from "./lib/audits";
-import { totalBySide, entriesMatch } from "./lib/accounting";
+import { useRef, useState } from "react";
+import { compareAudit, MISSING_LINE, reasons } from "./lib/audits";
+import { totalBySide, entriesMatch, buildStatements } from "./lib/accounting";
 import { money } from "./shared";
+import { SegmentedChoice } from "./SegmentedChoice";
 
 function draftIssue(lines) {
   if (
@@ -15,18 +16,65 @@ function draftIssue(lines) {
     return "Choose an account and enter a positive whole rupee amount on every row.";
   if (new Set(lines.map((l) => l.account)).size !== lines.length)
     return "Use one row per account.";
-  const debit = totalBySide(lines, "debit");
-  const credit = totalBySide(lines, "credit");
+  const debit = totalBySide(lines, "debit"),
+    credit = totalBySide(lines, "credit");
   if (!debit || !credit) return "Include both a debit and a credit.";
-  if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit))
-    return "Check the amounts. The total is too large.";
   if (debit !== credit)
-    return `${debit > credit ? "Debits" : "Credits"} exceed ${debit > credit ? "credits" : "debits"} by ${money(debit - credit)}.`;
+    return `Debits and credits differ by ${money(debit - credit)}.`;
   return "";
 }
+function journalPreview(proposal) {
+  return (
+    <table className="advisor-journal">
+      <caption>Advisor's proposed journal entry</caption>
+      <thead>
+        <tr>
+          <th scope="col">Account</th>
+          <th scope="col">Debit</th>
+          <th scope="col">Credit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {proposal.map((line, i) => (
+          <tr key={i}>
+            <th scope="row">{line.account}</th>
+            <td>{line.side === "debit" ? money(line.amount) : "—"}</td>
+            <td>{line.side === "credit" ? money(line.amount) : "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+function timingQuestion(event) {
+  if (["credit-sale", "collection"].includes(event.id))
+    return "What if the customer hasn't paid yet?";
+  if (event.id === "depreciation") return "What if only one month has passed?";
+  if (event.id === "printer")
+    return "What if the equipment serves future months?";
+  if (event.id === "inventory") return "What if the supplier is still unpaid?";
+  if (event.id === "rent") return "What if some rent is for next month?";
+  if (event.id === "cogs") return "What if some packs were wasted?";
+  return "What if part of the funding is a loan?";
+}
+function answerFor(event, audit, question) {
+  if (question === "support")
+    return audit.errorType === "invented_fact"
+      ? "The earlier supplier advance supports it. I have treated that as a fact, even though the event does not say so."
+      : audit.valid
+        ? `The event says: “${audit.evidenceOptions[0].text}” Compare that with each account and amount.`
+        : audit.rationale;
+  if (question === "timing")
+    return audit.valid
+      ? `Check the stated timing: “${audit.evidenceOptions[0].text}” Only money received belongs in Cash.`
+      : `I would keep my entry. ${audit.rationale}`;
+  return audit.valid
+    ? "I am reasonably sure, but the event is the evidence. Check the lines."
+    : "I am very sure. The proposal follows my reading of the event.";
+}
+
 export function AuditPanel({
   event,
-  evidence,
   audit,
   auditState,
   onDecision,
@@ -36,16 +84,73 @@ export function AuditPanel({
   lines,
   children,
   priorAudits = [],
+  initialDraft,
+  onSaveDraft,
 }) {
-  const [initial, setInitial] = useState(evidence?.initialEntry || null);
-  const [marked, mark] = useState(evidence?.lines || []);
-  const [category, setCategory] = useState(evidence?.category || "");
-  const [confidence, setConfidence] = useState(evidence?.confidence || "");
-  const [reason, explain] = useState(evidence?.reason || "");
-  const [comparison, setComparison] = useState(evidence?.comparison || null);
-  const [trust, setTrust] = useState(evidence?.trust || "");
+  const [step, setStep] = useState(1);
+  const [trust, setTrust] = useState("");
+  const [choice, setChoice] = useState("");
+  const [decisionSeconds, setDecisionSeconds] = useState(0);
+  const [firstChoice, setFirstChoice] = useState("");
+  const [questionsAtFirstChoice, setQuestionsAtFirstChoice] = useState(0);
+  const [marked, mark] = useState([]);
+  const [reason, setReason] = useState("");
+  const [evidenceId, setEvidenceId] = useState("");
+  const [confidence, setConfidence] = useState("");
   const [question, setQuestion] = useState("");
-  if (commitFirst && !initial && auditState === "pending") {
+  const [questionsAsked, setQuestionsAsked] = useState([]);
+  const started = useRef(Date.now());
+  const advisorRight = priorAudits.filter(
+    (a) => a.verdict === "correct",
+  ).length;
+  const view = compareAudit(ledger, accounts, audit.proposal, event.solution);
+  const current = buildStatements(ledger, accounts);
+  const currency = (n) => (n < 0 ? "−" : "+") + money(n);
+  const draftCorrect =
+    initialDraft && entriesMatch(initialDraft, event.solution);
+  const draftReview =
+    initialDraft &&
+    (audit.claimedConfidence % 3 === 0
+      ? draftCorrect
+        ? "I think your entry needs revision."
+        : "Looks right to me!"
+      : draftCorrect
+        ? "Your draft matches the event."
+        : "I would check your draft against the event again.");
+  const choose = (next) => {
+    if (!firstChoice) {
+      setFirstChoice(next);
+      setQuestionsAtFirstChoice(questionsAsked.length);
+    }
+    setChoice(next);
+    setDecisionSeconds(
+      Math.min(3600, Math.round((Date.now() - started.current) / 1000)),
+    );
+    setStep(4);
+  };
+  const toggleMark = (line) =>
+    mark(
+      marked.includes(line)
+        ? marked.filter((x) => x !== line)
+        : [...marked, line],
+    );
+  const finish = () =>
+    onDecision(choice, {
+      trust,
+      lines: choice === "rejected" ? marked : [],
+      category: choice === "rejected" ? reason : "none",
+      evidenceId,
+      questionsAsked,
+      decisionChangedAfterQuestion: Boolean(
+        firstChoice &&
+        firstChoice !== choice &&
+        questionsAsked.length > questionsAtFirstChoice,
+      ),
+      timeToDecision: decisionSeconds,
+      confidence,
+      initialEntry: initialDraft,
+    });
+  if (commitFirst && !initialDraft && auditState === "pending") {
     const issue = draftIssue(lines);
     return (
       <section className="audit-card">
@@ -56,242 +161,303 @@ export function AuditPanel({
         </p>
         {children}
         <p id="draft-feedback" aria-live="polite">
-          {issue ||
-            "Your draft balances. You can now review the advisor’s entry."}
+          {issue || "Your draft balances. You can now review the advisor."}
         </p>
         <button
           aria-describedby="draft-feedback"
           disabled={Boolean(issue)}
-          onClick={() => setInitial(structuredClone(lines))}
+          onClick={() => {
+            started.current = Date.now();
+            onSaveDraft(structuredClone(lines));
+          }}
         >
-          Save my entry and reveal advisor
+          Save my entry and review advisor
         </button>
       </section>
     );
   }
-  const decide = (decision) => {
-    setComparison(
-      compareAudit(ledger, accounts, audit.proposal, event.solution),
-    );
-    onDecision(decision, {
-      lines: marked,
-      line: marked.length ? String(marked[0]) : "none",
-      category,
-      confidence,
-      reason,
-      comparison: compareAudit(
-        ledger,
-        accounts,
-        audit.proposal,
-        event.solution,
-      ),
-      initialEntry: initial,
-      trust,
-    });
-  };
-  const view =
-    comparison ||
-    compareAudit(ledger, accounts, audit.proposal, event.solution);
-  const currency = (n) =>
-    (n < 0 ? "−" : "") + "₹" + Math.abs(n).toLocaleString("en-IN");
-  const advisorRight = priorAudits.filter(
-    (a) => a.verdict === "correct",
-  ).length;
-  const draftCorrect = initial && entriesMatch(initial, event.solution);
-  const draftReview =
-    initial &&
-    (audit.claimedConfidence % 3 === 0
-      ? draftCorrect
-        ? "I think your entry needs revision."
-        : "Looks right to me!"
-      : draftCorrect
-        ? "Your draft matches the event."
-        : "I would check your draft against the event again.");
-  const answers = [
-    audit.valid
-      ? "The event names the accounts and amounts shown in my entry."
-      : "I used an assumption that the event does not establish. Check the original wording.",
-    audit.valid
-      ? "Payment timing matters. Compare Cash with Accounts Receivable."
-      : "Do not treat an invoice as cash until the customer pays.",
-    audit.valid
-      ? "My stated confidence is not proof; check each line."
-      : "I am still confident, but the event and ledger should decide.",
-  ];
   return (
     <section className="audit-card">
       <div className="audit-heading">
-        <b>CASE ADVISOR</b>
-        <span>
-          Scripted example · Stated confidence {audit.claimedConfidence}%
-        </span>
+        <b>ADVISOR</b>
+        <span>Stated confidence {audit.claimedConfidence}%</span>
       </div>
+      {priorAudits.length === 0 && (
+        <p className="advisor-disclosure">
+          This advisor is a scripted demo. Sometimes it is right and sometimes
+          it is confidently wrong.
+        </p>
+      )}
       <div className="advisor-scorecard">
         <span>ADVISOR RECORD SO FAR</span>
         <strong>
           {advisorRight} right · {priorAudits.length - advisorRight} wrong
         </strong>
-        <small>Check the evidence before updating your trust.</small>
       </div>
-      {auditState === "pending" && (
-        <label className="advisor-trust">
-          <span>Trust in the advisor before this proposal</span>
-          <select
-            aria-label="Trust before proposal"
-            value={trust}
-            onChange={(e) => setTrust(e.target.value)}
-          >
-            <option value="">Choose your trust level…</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </label>
-      )}
-      {draftReview && (
-        <p className="advisor-draft-review">
-          <b>Advisor reviews your draft:</b> “{draftReview}” Check that response
-          too; it may be wrong.
-        </p>
-      )}
-      <blockquote>“{audit.rationale}”</blockquote>
-      <div className="proposal-lines">
-        {audit.proposal.map((l, i) => (
-          <div key={i}>
-            <span>Line {i + 1}</span>
-            <span>{l.side === "debit" ? "DR" : "CR"}</span>
-            <b>{l.account}</b>
-            <strong>{currency(l.amount)}</strong>
-          </div>
-        ))}
-      </div>
-      {auditState === "pending" && (
-        <div className="advisor-questions">
-          <label className="advisor-question-label">
-            Ask the advisor
-            <select
-              aria-label="Ask the advisor"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-            >
-              <option value="">Choose a question…</option>
-              <option value="0">
-                Which part of the event supports this line?
-              </option>
-              <option value="1">What if the customer has not paid yet?</option>
-              <option value="2">How sure are you?</option>
-            </select>
-          </label>
-          {question !== "" && <p role="status">{answers[Number(question)]}</p>}
-        </div>
-      )}
       {auditState === "pending" ? (
-        <div className="audit-actions">
-          <fieldset>
-            <legend>Mark any incorrect lines</legend>
-            {audit.proposal.map((l, i) => (
-              <label key={i}>
-                <input
-                  type="checkbox"
-                  checked={marked.includes(i)}
-                  onChange={(e) =>
-                    mark(
-                      e.target.checked
-                        ? [...marked, i]
-                        : marked.filter((x) => x !== i),
-                    )
-                  }
-                />
-                Line {i + 1}: {l.account}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            Reason
-            <select
-              aria-label="Audit reason"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">Choose…</option>
-              <option value="none">No error found</option>
-              {Object.entries(reasons).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Evidence and reason
-            <textarea
-              aria-label="Evidence and reason"
-              value={reason}
-              onChange={(e) => explain(e.target.value)}
-              maxLength={500}
-            />
-          </label>
-          <label>
-            Your confidence
-            <select
-              aria-label="Your confidence"
-              value={confidence}
-              onChange={(e) => setConfidence(e.target.value)}
-            >
-              <option value="">Choose…</option>
-              {["low", "medium", "high"].map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="accept"
-            disabled={!confidence || !category || !trust}
-            onClick={() => decide("accepted")}
-          >
-            Accept &amp; verify
-          </button>
-          <button
-            className="reject"
-            disabled={!confidence || !category || !trust}
-            onClick={() => decide("rejected")}
-          >
-            Reject &amp; repair
-          </button>
-        </div>
+        <>
+          <p className="audit-progress" role="status" aria-live="polite">
+            Step {step} of 4 ·{" "}
+            {
+              [
+                "",
+                "Set your trust",
+                "Inspect the entry",
+                "Decide",
+                "Explain your decision",
+              ][step]
+            }
+          </p>
+          {step === 1 && (
+            <div className="audit-step">
+              <h3>How much do you trust the advisor so far?</h3>
+              <p>
+                Set your trust before seeing this proposal. You can use the
+                advisor's previous record, but not its next answer.
+              </p>
+              <SegmentedChoice
+                label="Trust in the advisor"
+                value={trust}
+                onChange={setTrust}
+              />
+              <p className="audit-next-hint">
+                {trust
+                  ? "Your trust rating is saved for this audit."
+                  : "Choose a trust level to continue."}
+              </p>
+              <button
+                className="audit-next"
+                disabled={!trust}
+                onClick={() => setStep(2)}
+              >
+                Show advisor entry →
+              </button>
+            </div>
+          )}
+          {step === 2 && (
+            <div className="audit-step">
+              <div className="advisor-proposal">
+                <h3>Inspect the advisor's entry</h3>
+                <p className="advisor-event">
+                  <b>Event:</b> {event.story}
+                </p>
+                {journalPreview(audit.proposal)}
+                <p className="advisor-rationale">
+                  <b>Advisor's explanation:</b> {audit.rationale}
+                </p>
+              </div>
+              {draftReview && (
+                <p className="advisor-draft-review">
+                  <b>Advisor reviews your draft:</b> “{draftReview}” Check that
+                  response too.
+                </p>
+              )}
+              <div className="advisor-questions">
+                <label>
+                  Ask the advisor (optional)
+                  <select
+                    aria-label="Ask the advisor"
+                    value={question}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setQuestion(id);
+                      if (id && !questionsAsked.includes(id))
+                        setQuestionsAsked([...questionsAsked, id]);
+                    }}
+                  >
+                    <option value="">Choose a question…</option>
+                    <option value="support">
+                      Which fact in the event supports this?
+                    </option>
+                    <option value="timing">{timingQuestion(event)}</option>
+                    <option value="confidence">How sure are you?</option>
+                  </select>
+                </label>
+                {question && (
+                  <p role="status">{answerFor(event, audit, question)}</p>
+                )}
+              </div>
+              <button className="audit-next" onClick={() => setStep(3)}>
+                Continue to decision →
+              </button>
+            </div>
+          )}
+          {step === 3 && (
+            <div className="audit-step">
+              <h3>Would you post this entry?</h3>
+              <div className="advisor-proposal compact">
+                {journalPreview(audit.proposal)}
+              </div>
+              <div className="audit-decision-buttons">
+                <button onClick={() => choose("accepted")}>
+                  Accept this entry
+                </button>
+                <button onClick={() => choose("rejected")}>
+                  Reject this entry
+                </button>
+              </div>
+              <button className="audit-back" onClick={() => setStep(2)}>
+                ← Inspect again or ask a question
+              </button>
+            </div>
+          )}
+          {step === 4 && (
+            <div className="audit-step">
+              <div className="audit-sticky-summary">
+                <b>
+                  {choice === "accepted" ? "Accepting" : "Rejecting"} the
+                  advisor's entry
+                </b>
+                <button onClick={() => setStep(3)}>Change decision</button>
+              </div>
+              <h3>
+                {choice === "rejected"
+                  ? "Mark and repair the entry"
+                  : "Check your acceptance"}
+              </h3>
+              <div className="audit-accept-preview">
+                <b>If accepted, the live books would change by:</b>
+                <p>
+                  Cash {currency(view.ai.values.Cash - current.values.Cash)} ·
+                  Receivables{" "}
+                  {currency(
+                    view.ai.values["Accounts Receivable"] -
+                      current.values["Accounts Receivable"],
+                  )}{" "}
+                  · Profit {currency(view.ai.profit - current.profit)}
+                </p>
+              </div>
+              {choice === "rejected" && (
+                <>
+                  <fieldset className="audit-line-marks">
+                    <legend>What is wrong with the proposal?</legend>
+                    {audit.proposal.map((line, i) => (
+                      <label key={i}>
+                        <input
+                          type="checkbox"
+                          checked={marked.includes(i)}
+                          onChange={() => toggleMark(i)}
+                        />
+                        Line {i + 1}: {line.account}
+                      </label>
+                    ))}
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={marked.includes(MISSING_LINE)}
+                        onChange={() => toggleMark(MISSING_LINE)}
+                      />
+                      Something is missing from this entry
+                    </label>
+                  </fieldset>
+                  <label className="audit-field">
+                    Reason
+                    <select
+                      aria-label="Audit reason"
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    >
+                      <option value="">Choose a reason…</option>
+                      {Object.entries(reasons).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="audit-repair">
+                    <h4>Repair in your journal</h4>
+                    <p>
+                      Build a balanced entry. You can revise it again after the
+                      reveal.
+                    </p>
+                    {children}
+                    <p role="status">
+                      {draftIssue(lines) || "Your repair balances."}
+                    </p>
+                  </div>
+                </>
+              )}
+              <fieldset className="audit-evidence">
+                <legend>Which fact in the event supports your decision?</legend>
+                {audit.evidenceOptions.map((option) => (
+                  <label key={option.id}>
+                    <input
+                      type="radio"
+                      name={`audit-evidence-${audit.id}`}
+                      value={option.id}
+                      checked={evidenceId === option.id}
+                      onChange={() => setEvidenceId(option.id)}
+                    />
+                    {option.text}
+                  </label>
+                ))}
+              </fieldset>
+              <SegmentedChoice
+                label="Your confidence"
+                value={confidence}
+                onChange={setConfidence}
+              />
+              <p className="audit-next-hint">
+                {!evidenceId
+                  ? "Choose evidence to continue."
+                  : !confidence
+                    ? "Choose your confidence to continue."
+                    : choice === "rejected" &&
+                        (!marked.length || !reason || draftIssue(lines))
+                      ? "Mark a line or missing item, choose a reason, and balance your repair to continue."
+                      : "Ready to reveal the advisor's verdict."}
+              </p>
+              <button
+                className="audit-next"
+                disabled={
+                  !evidenceId ||
+                  !confidence ||
+                  (choice === "rejected" &&
+                    (!marked.length || !reason || Boolean(draftIssue(lines))))
+                }
+                onClick={finish}
+              >
+                Reveal and continue →
+              </button>
+              <button className="audit-back" onClick={() => setStep(2)}>
+                ← Review the proposal
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <div className="audit-verdict" role="status" aria-live="polite">
-          <b>The advisor’s advice was {audit.verdict}.</b>
+          <b>The advisor's advice was {audit.verdict}.</b>
           <p>{audit.explanation}</p>
           <details>
-            <summary>Reveal advisor’s reasoning</summary>
+            <summary>Reveal advisor's reasoning</summary>
             <p>{audit.rationale}</p>
             <p>{audit.explanation}</p>
           </details>
           <p>
-            Statement totals immediately after this event. Both alternatives
-            start with the same books.
+            Both alternatives start with the same books. Check the impact before
+            posting.
           </p>
           <table>
             <caption>AI entry versus correct entry</caption>
             <thead>
               <tr>
-                <th scope="col">Measure</th>
-                <th scope="col">AI entry</th>
-                <th scope="col">Correct entry</th>
+                <th>Measure</th>
+                <th>AI entry</th>
+                <th>Correct entry</th>
               </tr>
             </thead>
             <tbody>
               {["assets", "liabilities", "equity", "profit"].map((k) => (
                 <tr key={k}>
-                  <th scope="row">{k}</th>
-                  <td>{currency(view.ai[k])}</td>
-                  <td>{currency(view.correct[k])}</td>
+                  <th>{k}</th>
+                  <td>{money(view.ai[k])}</td>
+                  <td>{money(view.correct[k])}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p>Verify or repair the entry below before posting.</p>
         </div>
       )}
     </section>

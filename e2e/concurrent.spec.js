@@ -74,7 +74,6 @@ test("simultaneous classrooms keep seats and cases distinct behind one IP", asyn
     const structures = new Set(),
       cases = new Set(),
       errors = {};
-    let last;
     for (const [i, row] of rows.entries()) {
       expect(row.seat).toBe(i + 1);
       expect(row.seed).toBe(seedFor(rooms[room].code, row.seat));
@@ -86,19 +85,16 @@ test("simultaneous classrooms keep seats and cases distinct behind one IP", asyn
       cases.add(JSON.stringify(c.events.map((e) => e.story)));
       structures.add(c.variants.join(""));
       const audits = c.events.map((e) => e.audit).filter(Boolean);
-      expect(audits.map((a) => a.verdict).sort()).toEqual([
-        "correct",
-        "flawed",
-      ]);
-      const error = audits.find((a) => !a.valid).errorType;
-      expect(error).not.toBe(last);
-      last = error;
-      errors[error] = (errors[error] || 0) + 1;
+      expect(audits).toHaveLength(4);
+      expect(audits.filter((a) => a.valid)).toHaveLength(row.seed % 2 ? 1 : 2);
+      expect(new Set(audits.map((a) => a.slot)).size).toBe(4);
+      for (const audit of audits.filter((a) => !a.valid))
+        errors[audit.errorType] = (errors[audit.errorType] || 0) + 1;
     }
     console.log(mode, rows.length, cases.size, structures.size, errors);
     expect(cases.size).toBe(rows.length);
     expect(structures.size).toBe(rows.length);
-    expect(Object.values(errors)).toEqual([30, 30, 30, 30, 30]);
+    expect(Object.keys(errors).length).toBeGreaterThanOrEqual(5);
   }
 });
 
