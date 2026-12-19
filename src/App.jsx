@@ -17,7 +17,7 @@ import {
   EquationBar,
 } from "./Simulation";
 import { lesson, hints } from "./lib/language";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Room } from "./Classroom";
 import { Welcome, Assessment } from "./EntryScreens";
 import { makeCase, version } from "./lib/cases";
@@ -27,9 +27,12 @@ import {
   buildStatements,
   diagnoseEntry,
   entriesMatch,
+  journalIssue,
 } from "./lib/accounting.js";
 
 const MINI_LESSONS = {
+  invalid_amount: "Use a positive whole rupee amount on every row.",
+  incomplete_line: "Complete every row or remove unused rows before posting.",
   missing_line:
     "Trace every resource and funding source; compound entries can need more than two lines.",
   extra_line: "Record only changes caused by this event, not future promises.",
@@ -172,6 +175,9 @@ function Session({ lang }) {
   const [auditEvidence, setAuditEvidence] = useState(null);
   const [auditDraft, setAuditDraft] = useState(null);
   const [auditState, setAuditState] = useState("pending");
+  const [auditProgress, setAuditProgress] = useState(null);
+  const auditProgressRef = useRef(null);
+  const posting = useRef(false);
   const [decisionChoice, setDecisionChoice] = useState(null);
   const [attempts, setAttempts] = useState(0);
   const [errors, setErrors] = useState({});
@@ -240,6 +246,7 @@ function Session({ lang }) {
           shown,
           previous,
           auditState,
+          auditProgress: auditProgressRef.current,
           auditEvidence,
           auditDraft,
           decisionChoice,
@@ -271,6 +278,9 @@ function Session({ lang }) {
     show(saved.shown);
     remember(saved.previous);
     setAuditState(saved.auditState);
+    setAuditProgress(saved.auditProgress || null);
+    auditProgressRef.current = saved.auditProgress || null;
+    posting.current = Boolean(saved.result?.correct);
     setAuditEvidence(saved.auditEvidence);
     setAuditDraft(saved.auditDraft || null);
     setDecisionChoice(saved.decisionChoice);
@@ -283,9 +293,29 @@ function Session({ lang }) {
     if (!c) return setRoom("student");
     if (saved && !confirm("Replace your unfinished attempt?")) return;
     configure(c);
+    setSession(makeSessionId());
+    setPreAnswers({});
+    setPostAnswers({});
+    setEventIndex(0);
+    setLedger({});
+    setLines([blankLine(), blankLine()]);
+    setResult(null);
+    setHintsRemaining(TOTAL_HINTS);
+    setEventHintUsed(false);
+    setHintAttemptStart(0);
+    setDecisionChoice(null);
+    setAttempts(0);
+    setErrors({});
+    setEventLog([]);
+    show(false);
+    remember(null);
+    setActiveTab("statements");
     setAuditDraft(null);
     setAuditEvidence(null);
     setAuditState("pending");
+    setAuditProgress(null);
+    auditProgressRef.current = null;
+    posting.current = false;
     setReviewIndex(null);
     setRoom(null);
     setStart(new Date().toISOString());
@@ -380,6 +410,7 @@ function Session({ lang }) {
     );
 
   const check = (prediction) => {
+    if (posting.current || result?.correct) return;
     const after = buildStatements(applyEntry(ledger, event.solution), accounts);
     const effects = Object.fromEntries(
       ["assets", "liabilities", "equity"].map((k) => [
@@ -398,11 +429,12 @@ function Session({ lang }) {
       )
       .join("; ");
     if (
-      entriesMatch(lines, event.solution) ||
+      (!journalIssue(lines) && entriesMatch(lines, event.solution)) ||
       (event.audit &&
         auditState === "accepted" &&
         entriesMatch(lines, event.audit.proposal))
     ) {
+      posting.current = true;
       remember(ledger);
       const postedEntry =
         event.audit &&
@@ -446,13 +478,7 @@ function Session({ lang }) {
       ]);
     } else {
       setAttempts((current) => current + 1);
-      const diagnosis =
-        lines.length > event.solution.length
-          ? {
-              code: "extra_line",
-              message: "Remove unused rows before posting.",
-            }
-          : diagnoseEntry(lines, event.solution);
+      const diagnosis = diagnoseEntry(lines, event.solution);
       setErrors((current) => ({
         ...current,
         [diagnosis.code]: (current[diagnosis.code] ?? 0) + 1,
@@ -481,6 +507,7 @@ function Session({ lang }) {
     }
   };
   const next = () => {
+    posting.current = false;
     show(false);
     remember(null);
     startClock(Date.now());
@@ -494,6 +521,8 @@ function Session({ lang }) {
     setEventHintUsed(false);
     setHintAttemptStart(0);
     setAuditState("pending");
+    setAuditProgress(null);
+    auditProgressRef.current = null;
     setAuditEvidence(null);
     setAuditDraft(null);
     setDecisionChoice(null);
@@ -502,14 +531,19 @@ function Session({ lang }) {
   const decideAudit = (decision, evidence) => {
     setAuditState(decision);
     setAuditEvidence(evidence);
-    if (decision === "accepted")
-      setLines(
-        event.audit.proposal.map((line) => ({
-          ...line,
-          id: makeSessionId(),
-          amount: String(line.amount),
-        })),
-      );
+    setLines([blankLine(), blankLine()]);
+  };
+  const saveAuditProgress = (progress) => {
+    auditProgressRef.current = progress;
+    setAuditProgress(progress);
+    try {
+      const current = JSON.parse(localStorage.getItem("active-v8"));
+      if (current?.version === version && current.sessionId === sessionId)
+        localStorage.setItem(
+          "active-v8",
+          JSON.stringify({ ...current, auditProgress: progress }),
+        );
+    } catch {}
   };
   const selectDecision = (choice) => {
     if (decisionChoice) return;
@@ -537,14 +571,9 @@ function Session({ lang }) {
     const solution = event.solution;
     const after = buildStatements(applyEntry(ledger, solution), accounts);
     remember(ledger);
+    posting.current = true;
     setLedger(applyEntry(ledger, solution));
-    setLines(
-      solution.map((line) => ({
-        ...line,
-        id: makeSessionId(),
-        amount: String(line.amount),
-      })),
-    );
+    setLines([blankLine(), blankLine()]);
     show(true);
     setResult({
       correct: true,
@@ -655,6 +684,9 @@ function Session({ lang }) {
                     setEventHintUsed(false);
                     setHintAttemptStart(0);
                     setAuditState("pending");
+                    setAuditProgress(null);
+                    auditProgressRef.current = null;
+                    posting.current = false;
                     setAuditEvidence(null);
                     setAuditDraft(null);
                     setDecisionChoice(null);
@@ -807,6 +839,8 @@ function Session({ lang }) {
                       priorAudits={eventLog.map((x) => x.audit).filter(Boolean)}
                       initialDraft={auditDraft}
                       onSaveDraft={setAuditDraft}
+                      progress={auditProgress}
+                      onProgress={saveAuditProgress}
                     >
                       <JournalBuilder
                         accounts={accounts}
@@ -879,6 +913,7 @@ function Session({ lang }) {
                     remember(null);
                     setEventLog((log) => log.slice(0, -1));
                     setResult(null);
+                    posting.current = false;
                     show(false);
                     setDecisionChoice(null);
                   }}

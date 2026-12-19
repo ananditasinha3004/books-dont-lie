@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { compareAudit, MISSING_LINE, reasons } from "./lib/audits";
 import { totalBySide, entriesMatch, buildStatements } from "./lib/accounting";
 import { money } from "./shared";
@@ -9,11 +9,12 @@ function draftIssue(lines) {
     lines.some(
       (l) =>
         !l.account ||
+        !["debit", "credit"].includes(l.side) ||
         !Number.isSafeInteger(Number(l.amount)) ||
         Number(l.amount) <= 0,
     )
   )
-    return "Choose an account and enter a positive whole rupee amount on every row.";
+    return "Choose an account and a debit or credit side, then enter a positive whole rupee amount on every row.";
   if (new Set(lines.map((l) => l.account)).size !== lines.length)
     return "Use one row per account.";
   const debit = totalBySide(lines, "debit"),
@@ -86,26 +87,66 @@ export function AuditPanel({
   priorAudits = [],
   initialDraft,
   onSaveDraft,
+  progress,
+  onProgress,
 }) {
-  const [step, setStep] = useState(1);
-  const [trust, setTrust] = useState("");
-  const [choice, setChoice] = useState("");
-  const [decisionSeconds, setDecisionSeconds] = useState(0);
-  const [firstChoice, setFirstChoice] = useState("");
-  const [questionsAtFirstChoice, setQuestionsAtFirstChoice] = useState(0);
-  const [marked, mark] = useState([]);
-  const [reason, setReason] = useState("");
-  const [evidenceId, setEvidenceId] = useState("");
-  const [confidence, setConfidence] = useState("");
-  const [question, setQuestion] = useState("");
-  const [questionsAsked, setQuestionsAsked] = useState([]);
-  const started = useRef(Date.now());
+  const [step, setStep] = useState(progress?.step ?? 1);
+  const [trust, setTrust] = useState(progress?.trust ?? "");
+  const [choice, setChoice] = useState(progress?.choice ?? "");
+  const [decisionSeconds, setDecisionSeconds] = useState(
+    progress?.decisionSeconds ?? 0,
+  );
+  const [firstChoice, setFirstChoice] = useState(progress?.firstChoice ?? "");
+  const [questionsAtFirstChoice, setQuestionsAtFirstChoice] = useState(
+    progress?.questionsAtFirstChoice ?? 0,
+  );
+  const [marked, mark] = useState(progress?.marked ?? []);
+  const [reason, setReason] = useState(progress?.reason ?? "");
+  const [evidenceId, setEvidenceId] = useState(progress?.evidenceId ?? "");
+  const [confidence, setConfidence] = useState(progress?.confidence ?? "");
+  const [question, setQuestion] = useState(progress?.question ?? "");
+  const [questionsAsked, setQuestionsAsked] = useState(
+    progress?.questionsAsked ?? [],
+  );
+  const started = useRef(progress?.startedAt ?? Date.now());
+  useLayoutEffect(() => {
+    if (auditState !== "pending") return;
+    onProgress?.({
+      step,
+      trust,
+      choice,
+      decisionSeconds,
+      firstChoice,
+      questionsAtFirstChoice,
+      marked,
+      reason,
+      evidenceId,
+      confidence,
+      question,
+      questionsAsked,
+      startedAt: started.current,
+    });
+  }, [
+    step,
+    trust,
+    choice,
+    decisionSeconds,
+    firstChoice,
+    questionsAtFirstChoice,
+    marked,
+    reason,
+    evidenceId,
+    confidence,
+    question,
+    questionsAsked,
+    auditState,
+  ]);
   const advisorRight = priorAudits.filter(
     (a) => a.verdict === "correct",
   ).length;
   const view = compareAudit(ledger, accounts, audit.proposal, event.solution);
   const current = buildStatements(ledger, accounts);
-  const currency = (n) => (n < 0 ? "−" : "+") + money(n);
+  const currency = (n) => (n < 0 ? "" : "+") + money(n);
   const draftCorrect =
     initialDraft && entriesMatch(initialDraft, event.solution);
   const draftReview =

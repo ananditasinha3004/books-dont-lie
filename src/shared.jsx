@@ -1,7 +1,7 @@
 export const blankLine = () => ({
   id: makeSessionId(),
   account: "",
-  side: "debit",
+  side: "",
   amount: "",
 });
 export const money = (value) =>
