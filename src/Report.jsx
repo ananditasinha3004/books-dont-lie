@@ -1,4 +1,5 @@
 import { AuditResults } from "./AuditResults";
+import { balances } from "./lib/cases";
 import { useState } from "react";
 import { money, TOTAL_HINTS, InstructorButton } from "./shared";
 import { request } from "./Classroom";
@@ -67,11 +68,13 @@ export function Completion({
     (a, b) => b[1] - a[1],
   );
   const mostCommon = rankedErrors[0];
+  const verified = balances(scenario.events, scenario.accounts, record.crisisChoice || "coordinate").at(-1);
   return (
     <main className="completion">
       <AuditResults
         audits={record.events.map((e) => e.audit).filter(Boolean)}
       />
+      <TransferTask />
       <div className="completion-card wide">
         <div className="completion-top">
           <p className="eyebrow">LEARNING REPORT</p>
@@ -108,8 +111,7 @@ export function Completion({
         <div className="final-insight">
           <b>The books’ final lesson</b>
           <span>
-            {scenario.company} reported {money(statements.profit)} profit but
-            had a payment shortfall because revenue had not yet become cash.
+            {scenario.company} showed {money(statements.profit)} profit and {money(statements.values.Cash)} cash in your books. The verified case has {money(verified.profit)} profit and {money(verified.values.Cash)} cash. Revenue earned on credit did not make cash available for tomorrow's bills.
           </span>
         </div>
         <div className="mistake-summary">
@@ -187,6 +189,20 @@ export function Completion({
       </div>
     </main>
   );
+}
+
+function TransferTask() {
+  const [checks, setChecks] = useState([]);
+  const [answer, setAnswer] = useState("");
+  const options = ["Find the original evidence", "Recalculate the numbers", "Check payment timing", "Test missing assumptions", "Compare an independent source"];
+  return <section className="audit-results transfer-task">
+    <h3>Take your audit checklist beyond accounting</h3>
+    <p>Choose three checks you will use on any AI output.</p>
+    {options.map((item)=><label key={item}><input type="checkbox" checked={checks.includes(item)} disabled={!checks.includes(item) && checks.length >= 3} onChange={(e)=>setChecks(e.target.checked?[...checks,item]:checks.filter((x)=>x!==item))}/> {item}</label>)}
+    <p><b>New context:</b> An AI pricing advisor says, “Raise prices 20%. Revenue will rise 20% because customer demand will stay exactly the same.” What would you verify?</p>
+    <textarea aria-label="Apply your checklist to pricing advice" value={answer} onChange={(e)=>setAnswer(e.target.value)} maxLength={500} />
+    {checks.length===3 && answer.trim() && <p role="status">Check the evidence for stable demand, estimate how sales volume may change, and recalculate revenue under more than one scenario. Your three checks: {checks.join("; ")}.</p>}
+  </section>;
 }
 
 function Review({ scenario, record, config, postAnswers }) {

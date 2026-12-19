@@ -2274,3 +2274,15 @@ summary {
   max-width: 100%;
   padding: 8px;
 }
+.class-created, .server-waking, .reconciliation, .advisor-draft-review, .advisor-scorecard, .advisor-questions, .cash-profit-lesson {
+  border: 1px solid #b7cfbd;
+  border-radius: 10px;
+  background: #eff8f1;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+.class-created strong { user-select: all; overflow-wrap: anywhere; }
+.server-waking progress { width: 100%; }
+.transfer-task label { display: block; margin: 8px 0; }
+.transfer-task textarea { width: 100%; min-height: 75px; }
+@media print { .class-created { display: none !important; } }

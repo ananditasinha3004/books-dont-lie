@@ -5,7 +5,7 @@ import {
   accounts,
 } from "../data/scenario.js";
 import { applyEntry, buildStatements } from "./accounting.js";
-export const version = 6;
+export const version = 7;
 export const money = (n) => "₹" + Math.abs(n).toLocaleString("en-IN");
 export function seedFor(code, seat) {
   let hash = 0;

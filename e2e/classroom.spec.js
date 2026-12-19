@@ -68,6 +68,7 @@ async function play(page, scenario, demo, commitFirst = false) {
         .getByLabel("Audit reason")
         .selectOption(e.audit.valid ? "none" : reasonFor[e.audit.errorType]);
       await page.getByLabel("Your confidence").selectOption("medium");
+      await page.getByLabel("Trust before proposal").selectOption("medium");
       await page
         .getByLabel("Evidence and reason")
         .fill("I compared each account and amount with the event evidence.");
@@ -186,8 +187,10 @@ test("instructor creates a room and reviews submitted class data", async ({
   await page.getByLabel(/Allow worked/).check();
   await page.getByLabel("Commit own entry before seeing the advisor").check();
   await page.getByRole("button", { name: "Create a new class" }).click();
+  await expect(page.getByRole("heading", { name: "✓ Class created" })).toBeVisible();
   await expect(page.getByLabel("Class code")).not.toHaveValue("");
   const code = await page.getByLabel("Class code").inputValue();
+  await expect(page.locator(".class-created")).toContainText(code);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".worksheet")).toBeVisible();
   await expect(page.getByLabel("Private instructor key")).toBeHidden();

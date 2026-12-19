@@ -4,9 +4,10 @@ export function AuditResults({ audits = [], classroom = false }) {
   const rate = (n, d) => (d ? Math.round((n / d) * 100) + "%" : "No data");
   return (
     <section className="audit-results">
-      <h3>AI verification {classroom ? "across the class" : "report"}</h3>
+      <h3>AI verification {classroom ? "across the class" : "this session"}</h3>
+      {!classroom && <p>Four decisions are a starting point. Use class totals to compare patterns across learners.</p>}
       <table>
-        <caption>Decision outcomes</caption>
+        <caption>{classroom ? "Class decision outcomes" : "This session: decision outcomes"}</caption>
         <thead>
           <tr>
             <th>AI advice</th>
@@ -41,8 +42,26 @@ export function AuditResults({ audits = [], classroom = false }) {
           {v.identified}/{v.total} identified the reason.
         </p>
       ))}
+      {classroom && <div className="audit-patterns">
+        <h4>Acceptance by stated AI confidence</h4>
+        {[[55,69],[70,84],[85,99]].map(([min,max]) => {
+          const rows=audits.filter((a)=>a.claimedConfidence>=min && a.claimedConfidence<=max);
+          return <p key={min}>{min}–{max}%: {rate(rows.filter((a)=>a.decision==="accepted").length,rows.length)} accepted ({rows.length} audits)</p>;
+        })}
+        <h4>Acceptance by error type</h4>
+        {[...new Set(audits.filter((a)=>a.errorType).map((a)=>a.errorType))].map((type)=>{
+          const rows=audits.filter((a)=>a.errorType===type);
+          return <p key={type}>{type.replaceAll("_"," ")}: {rate(rows.filter((a)=>a.decision==="accepted").length,rows.length)} accepted ({rows.length})</p>;
+        })}
+        <h4>Learner confidence and correctness</h4>
+        {["low","medium","high"].map((level)=>{
+          const rows=audits.filter((a)=>a.learnerConfidence===level);
+          const right=rows.filter((a)=>(a.decision==="accepted")===(a.verdict==="correct"));
+          return <p key={level}>{level}: {rate(right.length,rows.length)} correct ({rows.length})</p>;
+        })}
+      </div>}
       {!classroom && audits.length > 0 && (
-        <p>
+        <><p>
           In this case, flawed advice claimed{" "}
           {audits
             .filter((a) => a.verdict === "flawed")
@@ -54,7 +73,8 @@ export function AuditResults({ audits = [], classroom = false }) {
             .map((a) => a.claimedConfidence + "%")
             .join(", ") || "no recorded"}{" "}
           confidence. Stated confidence is not evidence of correctness.
-        </p>
+        </p><p>You accepted {audits.filter((a)=>a.claimedConfidence>=90 && a.decision==="accepted").length} of {audits.filter((a)=>a.claimedConfidence>=90).length} proposals rated at least 90% by the advisor.</p>
+        <p>Your trust ratings before the proposals: {audits.map((a)=>a.trust || "not recorded").join(" → ")}. Compare these with the advisor's actual {audits.filter((a)=>a.verdict==="correct").length} correct of {audits.length} proposals.</p></>
       )}
     </section>
   );

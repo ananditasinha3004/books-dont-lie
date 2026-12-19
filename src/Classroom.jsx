@@ -29,6 +29,7 @@ export function Room({ teacher, onJoin, onClose }) {
     [results, R] = useState(null),
     [error, E] = useState(""),
     [support, H] = useState(false);
+  const [busy, B] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [commitFirst, setCommitFirst] = useState(false);
   const [hard, setHard] = useState(false);
@@ -42,6 +43,7 @@ export function Room({ teacher, onJoin, onClose }) {
   }, [teacher, auto, code, secret, results !== null]);
   async function run(action) {
     E("");
+    B(true);
     try {
       const storageKey = `books-class-seat-${code}`;
       let token = action === "join" ? localStorage.getItem(storageKey) : null;
@@ -82,6 +84,8 @@ export function Room({ teacher, onJoin, onClose }) {
       }
     } catch (error) {
       E(error.message);
+    } finally {
+      B(false);
     }
   }
   const current = makeCase(
@@ -153,7 +157,7 @@ export function Room({ teacher, onJoin, onClose }) {
             />{" "}
             Commit own entry before seeing the advisor
           </label>
-          <button onClick={() => run("create")}>Create a new class</button>
+          <button disabled={busy} onClick={() => run("create")}>Create a new class</button>
           <button onClick={() => setTeacherStep("reopen")}>
             Reopen an existing class
           </button>
@@ -181,11 +185,13 @@ export function Room({ teacher, onJoin, onClose }) {
       )}
       <div hidden={projector || (teacher && teacherStep === "setup")}>
         {teacher && teacherStep === "created" && (
-          <p role="status">
-            Class created. Share the class code with students. Save the private
-            key for yourself. They also need the app address from the same
-            server; the code alone does not open the class.
-          </p>
+          <div className="class-created" role="status">
+            <h3>✓ Class created</h3>
+            <p>Share this class code with students: <strong>{code}</strong></p>
+            <button onClick={() => navigator.clipboard?.writeText(code)}>Copy class code</button>
+            <p>Save this private instructor key to reopen the dashboard: <strong>{secret}</strong></p>
+            <p>Students also need this app address: {location.origin}</p>
+          </div>
         )}
         {teacher && teacherStep === "reopen" && (
           <p>
@@ -222,10 +228,11 @@ export function Room({ teacher, onJoin, onClose }) {
             with the instructor. Each seat keeps its latest submission.
           </p>
         )}
-        <button onClick={() => run(teacher ? "dashboard" : "join")}>
+        <button disabled={busy} onClick={() => run(teacher ? "dashboard" : "join")}>
           {teacher ? "Open or refresh dashboard" : "Join and start pre-test"}
         </button>
       </div>
+      {busy && <div className="server-waking" role="status"><p>Waking the server, about a minute on the first visit…</p><progress /></div>}
       <p role="alert">{error}</p>
       {teacher && results && (
         <>
