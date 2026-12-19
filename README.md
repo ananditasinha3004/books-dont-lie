@@ -1,10 +1,22 @@
 # Books Don’t Lie — But AI Might
 
+**[Open the live app](https://class.ananditaa.xyz)** · [Test report](docs/testing-report.md) · [Teaching notes](docs/audit-error-bank.md)
+
+An interactive accounting simulation for students and instructors. Practise journal entries, explore profit versus cash, and learn to question confident but flawed AI advice.
+
 Can a profitable business run out of cash? Follow a small business through 35 days, from the owner’s first deposit to a customer’s final payment. Record eight journal entries in Indian rupees, review two advisor proposals and decide what to do when the bills come due.
 
 **9 events · 35–45 minutes · 3 shared hints · React, Vite and PostgreSQL/SQLite**
 
 ![Books Don’t Lie home page with the guided tutorial, classroom controls and practice options](docs/home.png)
+
+## Start here
+
+- **Students:** open the [live app](https://class.ananditaa.xyz) and start the guided tutorial, try a practice case, or join using your instructor’s class code.
+- **Instructors:** choose **Create or manage a class**, save your private instructor key, and share the app link and class code. Review submitted summaries, print worksheets, or export results as CSV.
+- **Independent learners:** use the tutorial and sandbox without creating a class or account.
+
+The first visit can take longer while the free server wakes up. Classroom results are stored separately in PostgreSQL and expire after seven days; export the CSV if you need to keep them longer. The advisor is scripted and requires no AI subscription or API key.
 
 ## Run locally
 
@@ -17,14 +29,14 @@ npm run dev
 
 Open the local URL printed in the terminal. The app includes a scripted advisor and needs no model API key.
 
-| Choose | What you can do |
-| --- | --- |
-| Guided tutorial | Follow a fixed case with step-by-step cues. |
-| New practice case | Choose Foundation, Mixed or Hard. Start a fresh case at any point. |
-| Free practice sandbox | Enter your own transactions and watch the statements change. |
-| Classroom mode | Join with a class code or set up a class and review its results. |
+| Choose                | What you can do                                                    |
+| --------------------- | ------------------------------------------------------------------ |
+| Guided tutorial       | Follow a fixed case with step-by-step cues.                        |
+| New practice case     | Choose Foundation, Mixed or Hard. Start a fresh case at any point. |
+| Free practice sandbox | Enter your own transactions and watch the statements change.       |
+| Classroom mode        | Join with a class code or set up a class and review its results.   |
 
-For an **offline copy**, run `npm run build` and open `dist/index.html`. The single file supports individual practice. Shared classes require the running Node server and SQLite database.
+For an **offline copy**, run `npm run build` and open `dist/index.html`. The single file supports individual practice. Shared classes require the running Node server and a PostgreSQL or SQLite database.
 
 ## Run a class
 
@@ -62,6 +74,14 @@ npx playwright test --project=desktop --project=mobile
 ```
 
 The unit suite checks seeded audits, journal balance and cash-crisis outcomes. Playwright uses an in-memory classroom database and tests desktop and mobile layouts in Chrome. The desktop suite also checks 450 simultaneous requests across three difficulties and 15 isolated Chrome sessions. To test Firefox and WebKit, install those browsers through Playwright and run `npx playwright test`.
+
+To run the classroom feature suite against an existing deployment:
+
+```sh
+TEST_BASE_URL=https://class.ananditaa.xyz npx playwright test e2e/classroom.spec.js --project=desktop --project=mobile --workers=2
+```
+
+This creates test classes and submissions on the target server. Use a test deployment when possible; avoid running the concurrency suite against the public service. See the [test report](docs/testing-report.md) for verified coverage and limitations.
 
 The [case generator](src/lib/cases.js) combines [scenario templates](src/data/scenario.js) with the [advisor bank](src/lib/audits.js). The [accounting engine](src/lib/accounting.js) calculates ledger balances and statements.
 
