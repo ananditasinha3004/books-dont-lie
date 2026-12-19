@@ -112,7 +112,7 @@ export default function App() {
 function Session({ lang }) {
   const [saved, setSaved] = useState(() => {
     try {
-      const data = JSON.parse(localStorage.getItem("active-v7"));
+      const data = JSON.parse(localStorage.getItem("active-v8"));
       return data?.version === version &&
         data.config &&
         data.ledger &&
@@ -134,10 +134,18 @@ function Session({ lang }) {
           null,
           config.difficulty ||
             (config.support ? "guided" : config.hard ? "hard" : "standard"),
+          config.mode === "Tutorial" ? 0 : (config.auditStartAfter ?? 2),
         ),
         lang,
       ),
-    [config.seed, config.support, config.hard, config.difficulty],
+    [
+      config.seed,
+      config.support,
+      config.hard,
+      config.difficulty,
+      config.auditStartAfter,
+      config.mode,
+    ],
   );
   const t = (en, hi, h) => (lang === "hi" ? hi : lang === "hinglish" ? h : en);
   const { events, accounts, assessments } = scenario;
@@ -162,6 +170,7 @@ function Session({ lang }) {
   const [eventHintUsed, setEventHintUsed] = useState(false);
   const [hintAttemptStart, setHintAttemptStart] = useState(0);
   const [auditEvidence, setAuditEvidence] = useState(null);
+  const [auditDraft, setAuditDraft] = useState(null);
   const [auditState, setAuditState] = useState("pending");
   const [decisionChoice, setDecisionChoice] = useState(null);
   const [attempts, setAttempts] = useState(0);
@@ -208,11 +217,11 @@ function Session({ lang }) {
     if (phase === "welcome") return;
     try {
       if (phase === "completion") {
-        localStorage.removeItem("active-v7");
+        localStorage.removeItem("active-v8");
         return;
       }
       localStorage.setItem(
-        "active-v7",
+        "active-v8",
         JSON.stringify({
           version,
           config,
@@ -232,6 +241,7 @@ function Session({ lang }) {
           previous,
           auditState,
           auditEvidence,
+          auditDraft,
           decisionChoice,
           attempts,
           errors,
@@ -262,6 +272,7 @@ function Session({ lang }) {
     remember(saved.previous);
     setAuditState(saved.auditState);
     setAuditEvidence(saved.auditEvidence);
+    setAuditDraft(saved.auditDraft || null);
     setDecisionChoice(saved.decisionChoice);
     setAttempts(saved.attempts);
     setErrors(saved.errors);
@@ -272,6 +283,9 @@ function Session({ lang }) {
     if (!c) return setRoom("student");
     if (saved && !confirm("Replace your unfinished attempt?")) return;
     configure(c);
+    setAuditDraft(null);
+    setAuditEvidence(null);
+    setAuditState("pending");
     setReviewIndex(null);
     setRoom(null);
     setStart(new Date().toISOString());
@@ -290,7 +304,7 @@ function Session({ lang }) {
 
   function goHome() {
     try {
-      setSaved(JSON.parse(localStorage.getItem("active-v7")));
+      setSaved(JSON.parse(localStorage.getItem("active-v8")));
     } catch {
       setSaved(null);
     }
@@ -384,17 +398,28 @@ function Session({ lang }) {
       )
       .join("; ");
     if (
-      lines.length === event.solution.length &&
-      (entriesMatch(lines, event.solution) ||
-        (event.audit && auditState === "accepted" && entriesMatch(lines, event.audit.proposal)))
+      entriesMatch(lines, event.solution) ||
+      (event.audit &&
+        auditState === "accepted" &&
+        entriesMatch(lines, event.audit.proposal))
     ) {
       remember(ledger);
-      const postedEntry = event.audit && auditState === "accepted" && !event.audit.valid && entriesMatch(lines, event.audit.proposal)
-        ? event.audit.proposal : event.solution;
+      const postedEntry =
+        event.audit &&
+        auditState === "accepted" &&
+        !event.audit.valid &&
+        entriesMatch(lines, event.audit.proposal)
+          ? event.audit.proposal
+          : event.solution;
       setLedger(applyEntry(ledger, postedEntry));
       setResult({
         correct: true,
-        message: (postedEntry === event.solution ? event.takeaway : "You accepted flawed advice, so its entry is now in your books. The difference will appear at reconciliation. ") + " " + predictionFeedback,
+        message:
+          (postedEntry === event.solution
+            ? event.takeaway
+            : "You accepted flawed advice, so its entry is now in your books. The difference will appear at reconciliation. ") +
+          " " +
+          predictionFeedback,
       });
       setEventLog((log) => [
         ...log.filter((item) => item.eventId !== event.id),
@@ -470,19 +495,21 @@ function Session({ lang }) {
     setHintAttemptStart(0);
     setAuditState("pending");
     setAuditEvidence(null);
+    setAuditDraft(null);
     setDecisionChoice(null);
     setAttempts(0);
   };
   const decideAudit = (decision, evidence) => {
     setAuditState(decision);
     setAuditEvidence(evidence);
-    setLines(
-      event.audit.proposal.map((line) => ({
-        ...line,
-        id: makeSessionId(),
-        amount: String(line.amount),
-      })),
-    );
+    if (decision === "accepted")
+      setLines(
+        event.audit.proposal.map((line) => ({
+          ...line,
+          id: makeSessionId(),
+          amount: String(line.amount),
+        })),
+      );
   };
   const selectDecision = (choice) => {
     if (decisionChoice) return;
@@ -629,6 +656,7 @@ function Session({ lang }) {
                     setHintAttemptStart(0);
                     setAuditState("pending");
                     setAuditEvidence(null);
+                    setAuditDraft(null);
                     setDecisionChoice(null);
                     setAttempts(0);
                     show(false);
@@ -737,11 +765,19 @@ function Session({ lang }) {
                 <span>YOUR TASK</span>
                 <p>
                   {t(
-                    event.prompt,
-                    event.solution ? "आज का लेनदेन दर्ज करें।" : "पहला कदम चुनें।",
-                    event.solution
-                      ? "Aaj ki entry likho."
-                      : "Pehla step chuno.",
+                    event.audit && (!config.commitFirst || auditDraft)
+                      ? "Decide whether to trust this entry."
+                      : event.prompt,
+                    event.audit && (!config.commitFirst || auditDraft)
+                      ? "निर्णय लें कि इस प्रविष्टि पर भरोसा करें या नहीं।"
+                      : event.solution
+                        ? "आज का लेनदेन दर्ज करें।"
+                        : "पहला कदम चुनें।",
+                    event.audit && (!config.commitFirst || auditDraft)
+                      ? "Faisla karo ki is entry par bharosa karna hai ya nahi."
+                      : event.solution
+                        ? "Aaj ki entry likho."
+                        : "Pehla step chuno.",
                   )}
                 </p>
               </div>
@@ -751,8 +787,8 @@ function Session({ lang }) {
                   selected={decisionChoice}
                   onSelect={selectDecision}
                   scenario={scenario}
-                      statements={statements}
-                      eventLog={eventLog}
+                  statements={statements}
+                  eventLog={eventLog}
                 />
               ) : (
                 <>
@@ -769,6 +805,8 @@ function Session({ lang }) {
                       commitFirst={config.commitFirst}
                       lines={lines}
                       priorAudits={eventLog.map((x) => x.audit).filter(Boolean)}
+                      initialDraft={auditDraft}
+                      onSaveDraft={setAuditDraft}
                     >
                       <JournalBuilder
                         accounts={accounts}

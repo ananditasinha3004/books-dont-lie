@@ -2,6 +2,10 @@ import { validateAuditRecords } from "./src/lib/audits.js";
 import { randomBytes } from "node:crypto";
 import { openStore } from "./classroom-store.js";
 import { makeCase, seedFor } from "./src/lib/cases.js";
+import {
+  auditStartFlag,
+  auditStartFromFlags,
+} from "./src/lib/audit-placement.js";
 const db = await openStore();
 export const closeClassroomStore = () => db.close();
 // Bound memory and use socket addresses, never untrusted forwarded headers.
@@ -56,6 +60,7 @@ export async function classroom(req, res, next) {
       reveal,
       hard,
       commitFirst,
+      auditStartAfter = 2,
     } = JSON.parse(input);
     if (action !== "join" && action !== "submit" && limited("admin:" + ip, 120))
       return throttle();
@@ -76,7 +81,8 @@ export async function classroom(req, res, next) {
         Number(!!support) +
           2 * Number(!!reveal) +
           4 * Number(!!hard) +
-          8 * Number(!!commitFirst),
+          8 * Number(!!commitFirst) +
+          auditStartFlag(auditStartAfter),
       ]);
       return send({ code: room, secret: key });
     }
@@ -88,6 +94,7 @@ export async function classroom(req, res, next) {
         reveal: Boolean(row.support & 2),
         hard: Boolean(row.support & 4),
         commitFirst: Boolean(row.support & 8),
+        auditStartAfter: auditStartFromFlags(row.support),
         results: (
           await db.query("SELECT data FROM results WHERE code=?", [code])
         ).map((r) => JSON.parse(r.data)),
@@ -112,6 +119,7 @@ export async function classroom(req, res, next) {
         reveal: Boolean(row.support & 2),
         hard: Boolean(row.support & 4),
         commitFirst: Boolean(row.support & 8),
+        auditStartAfter: auditStartFromFlags(row.support),
       });
     }
     if (action === "submit") {
@@ -141,6 +149,7 @@ export async function classroom(req, res, next) {
         seedFor(code, seat),
         null,
         row.support & 1 ? "guided" : row.support & 4 ? "hard" : "standard",
+        auditStartFromFlags(row.support),
       );
       const auditRecords =
         record.audits === undefined

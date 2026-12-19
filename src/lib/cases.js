@@ -5,7 +5,7 @@ import {
   accounts,
 } from "../data/scenario.js";
 import { applyEntry, buildStatements } from "./accounting.js";
-export const version = 7;
+export const version = 8;
 export const money = (n) => "₹" + Math.abs(n).toLocaleString("en-IN");
 export function seedFor(code, seat) {
   let hash = 0;
@@ -15,7 +15,12 @@ export function seedFor(code, seat) {
     return (1000 + (hash % 1000000)) * 1000 + Number(seat);
   return (hash % 1000) * 1000 + Number(seat);
 }
-export function makeCase(seed = 0, templates = null, difficulty = "standard") {
+export function makeCase(
+  seed = 0,
+  templates = null,
+  difficulty = "standard",
+  auditStartAfter = 2,
+) {
   const events = structuredClone(base);
   const [owner, machine, stock, sale, cost, rent, dep, crisis, collection] =
     events;
@@ -284,6 +289,7 @@ export function makeCase(seed = 0, templates = null, difficulty = "standard") {
     events,
     chart,
     seed,
+    auditStartAfter,
     sale,
     dep,
     machine,

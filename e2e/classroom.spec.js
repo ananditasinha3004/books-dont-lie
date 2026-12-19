@@ -1,7 +1,29 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { reasonFor } from "../src/lib/audits.js";
 import { test, expect } from "@playwright/test";
 import { makeCase, seedFor, balances } from "../src/lib/cases.js";
+async function revealFirstTutorialAudit(page) {
+  await page
+    .getByRole("radiogroup", { name: "Trust in the advisor" })
+    .getByRole("radio", { name: "Medium" })
+    .click();
+  await page.getByRole("button", { name: /Show advisor entry/ }).click();
+  await page.getByRole("button", { name: /Continue to decision/ }).click();
+  await page.getByRole("button", { name: /Accept this entry/ }).click();
+  await page
+    .getByRole("group", {
+      name: /Which fact in the event supports your decision/,
+    })
+    .getByRole("radio")
+    .first()
+    .check();
+  await page
+    .getByRole("radiogroup", { name: "Your confidence" })
+    .getByRole("radio", { name: "Medium" })
+    .click();
+  await page.getByRole("button", { name: /Reveal and continue/ }).click();
+}
 async function play(page, scenario, demo, commitFirst = false) {
   const click = (name) => page.getByRole("button", { name }).click();
   async function quiz(kind) {
@@ -25,13 +47,13 @@ async function play(page, scenario, demo, commitFirst = false) {
     if (demo && i === 0) {
       await page.reload();
       await click(/Resume saved/);
-      await expect(page.getByRole("status")).toContainText("2 / 3");
+      await expect(page.locator(".hint-balance")).toContainText("2 / 3");
     }
     if (i === 3)
       await expect(page.getByText("No hints remaining")).toBeVisible();
     if (e.audit) {
       const commit = page.getByRole("button", {
-        name: "Save my entry and reveal advisor",
+        name: "Save my entry and review advisor",
       });
       if (commitFirst) {
         await expect(commit).toBeDisabled();
@@ -53,27 +75,67 @@ async function play(page, scenario, demo, commitFirst = false) {
         await expect(page.getByText(/Stated confidence/)).toHaveCount(0);
         await page.getByLabel("Amount row 2").fill("100");
         await commit.click();
-        await expect(
-          page.getByText(
-            "Stated confidence " + e.audit.claimedConfidence + "%",
-          ),
-        ).toBeVisible();
         expect(await equation.allTextContents()).toEqual(before);
       }
-      for (const line of e.audit.flawedLines)
+      await expect(page.getByText(/Step 1 of 4/)).toBeVisible();
+      await expect(
+        page.getByRole("table", { name: "Advisor's proposed journal entry" }),
+      ).toHaveCount(0);
+      await page
+        .getByRole("radiogroup", { name: "Trust in the advisor" })
+        .getByRole("radio", { name: "Medium" })
+        .click();
+      await click(/Show advisor entry/);
+      await expect(
+        page.getByText("Stated confidence " + e.audit.claimedConfidence + "%"),
+      ).toBeVisible();
+      await page.getByLabel("Ask the advisor").selectOption("support");
+      await click(/Continue to decision/);
+      await click(e.audit.valid ? /Accept this entry/ : /Reject this entry/);
+      if (!e.audit.valid) {
+        for (const line of e.audit.flawedLines)
+          await page
+            .getByRole("checkbox", {
+              name:
+                line === "missing"
+                  ? "Something is missing from this entry"
+                  : `Line ${line + 1}:`,
+              exact: false,
+            })
+            .check();
         await page
-          .getByRole("checkbox", { name: `Line ${line + 1}:`, exact: false })
-          .check();
+          .getByLabel("Audit reason")
+          .selectOption(reasonFor[e.audit.errorType]);
+        while (
+          (await page.getByLabel(/Account row/).count()) < e.solution.length
+        )
+          await click(/Add another/);
+        for (const [j, line] of e.solution.entries()) {
+          await page
+            .getByLabel("Account row " + (j + 1))
+            .selectOption(line.account);
+          await page
+            .getByRole("group", { name: `Side row ${j + 1}` })
+            .getByRole("radio", { name: line.side === "credit" ? "CR" : "DR" })
+            .check();
+          await page
+            .getByLabel("Amount row " + (j + 1))
+            .fill(String(line.amount));
+        }
+      }
       await page
-        .getByLabel("Audit reason")
-        .selectOption(e.audit.valid ? "none" : reasonFor[e.audit.errorType]);
-      await page.getByLabel("Your confidence").selectOption("medium");
-      await page.getByLabel("Trust before proposal").selectOption("medium");
+        .getByRole("group", {
+          name: /Which fact in the event supports your decision/,
+        })
+        .getByRole("radio")
+        .first()
+        .check();
       await page
-        .getByLabel("Evidence and reason")
-        .fill("I compared each account and amount with the event evidence.");
-      await click(e.audit.valid ? /Accept/ : /Reject/);
-      await page.getByText("Reveal advisor’s reasoning").click();
+        .getByRole("radiogroup", { name: "Your confidence" })
+        .getByRole("radio", { name: "Medium" })
+        .click();
+      await click(/Reveal and continue/);
+      await page.getByText("Reveal advisor's reasoning").click();
     }
     if (e.solution) {
       for (const key of ["assets", "liabilities", "equity"]) {
@@ -144,7 +206,7 @@ async function play(page, scenario, demo, commitFirst = false) {
 test("scripted demo, tutorial recovery and download", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Guided tutorial/ }).click();
-  await play(page, makeCase(), true);
+  await play(page, makeCase(0, null, "standard", 0), true);
   await expect(page.locator(".completion-metrics")).toContainText("3/5");
   await expect(page.locator(".completion-metrics")).toContainText("5/5");
   if (process.env.APP_DEMO) await page.waitForTimeout(6000);
@@ -186,11 +248,85 @@ test("audit record and trust control stay readable in both themes on mobile", as
         return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
       });
     expect(readable, theme).toBeGreaterThan(4.5);
-    const label = await page.locator(".advisor-trust span").boundingBox();
-    const select = await page.getByLabel("Trust before proposal").boundingBox();
-    expect(select.y).toBeGreaterThan(label.y + label.height);
+    const choices = page.getByRole("radiogroup", {
+      name: "Trust in the advisor",
+    });
+    await expect(choices.getByRole("radio")).toHaveCount(3);
+    await expect(
+      page.getByRole("table", { name: "Advisor's proposed journal entry" }),
+    ).toHaveCount(0);
+    const first = await choices
+      .getByRole("radio", { name: "Low" })
+      .boundingBox();
+    const last = await choices
+      .getByRole("radio", { name: "High" })
+      .boundingBox();
+    expect(last.x).toBeGreaterThan(first.x + first.width);
     if (theme === "light") await page.locator("button.theme").click();
   }
+});
+
+test("keyboard can complete an audit without seeing the verdict early", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Guided tutorial/ }).click();
+  for (const [i, q] of makeCase(0).assessments.pre.entries())
+    await page
+      .locator("fieldset")
+      .nth(i)
+      .getByRole("radio")
+      .nth(q.correct)
+      .check();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await expect(
+    page.getByRole("table", { name: "Advisor's proposed journal entry" }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/The advisor's advice was/)).toHaveCount(0);
+  await expect(
+    page.getByText("Choose a trust level to continue."),
+  ).toBeVisible();
+  await page
+    .getByRole("radiogroup", { name: "Trust in the advisor" })
+    .getByRole("radio", { name: "Low" })
+    .focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Medium" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByRole("button", { name: /Show advisor entry/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("table", { name: "Advisor's proposed journal entry" }),
+  ).toBeVisible();
+  await expect(page.getByText(/The advisor's advice was/)).toHaveCount(0);
+  await page.getByRole("button", { name: /Continue to decision/ }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Accept this entry" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(/If accepted, the live books would change by/),
+  ).toBeVisible();
+  await page
+    .getByRole("group", {
+      name: /Which fact in the event supports your decision/,
+    })
+    .getByRole("radio")
+    .first()
+    .focus();
+  await page.keyboard.press("Space");
+  await page
+    .getByRole("radiogroup", { name: "Your confidence" })
+    .getByRole("radio", { name: "Low" })
+    .focus();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("button", { name: /Reveal and continue/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(/The advisor's advice was correct/),
+  ).toBeVisible();
 });
 test("classroom keys and optional reporting", async ({ request }) => {
   const post = (data) => request.post("/classroom", { data });
@@ -261,7 +397,13 @@ test("instructor creates a room and reviews submitted class data", async ({
   ).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export class CSV" }).click();
-  expect((await download).suggestedFilename()).toBe("class-summary.csv");
+  const csvDownload = await download;
+  expect(csvDownload.suggestedFilename()).toBe("class-summary.csv");
+  const csv = await readFile(await csvDownload.path(), "utf8");
+  expect(csv).toContain("classAvgTimeToDecisionSeconds");
+  expect(csv).toContain("classQuestionAskedAccuracy");
+  expect(csv).toContain("auditQuestionsAsked");
+  expect(csv).not.toContain("auditTimeToDecisionSeconds");
 });
 test("sandbox balances, theme and shortcuts", async ({ page }) => {
   await page.goto("/");
@@ -340,6 +482,7 @@ test("help panels start closed and previous event preserves current work", async
     page.getByRole("heading", { name: /What do you already notice/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await revealFirstTutorialAudit(page);
   await page.getByLabel("Account row 1").selectOption("Cash");
   await page.getByLabel("Predict assets").selectOption("increase");
   const first = makeCase().events[0];
@@ -464,6 +607,8 @@ test("a hint and a further attempt precede the worked solution", async ({
   for (const group of await page.locator("fieldset").all())
     await group.getByRole("radio").first().check();
   await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await revealFirstTutorialAudit(page);
+  await page.getByLabel("Amount row 1").fill("1");
   for (const account of ["assets", "liabilities", "equity"])
     await page.getByLabel(`Predict ${account}`).selectOption("increase");
   await page.getByRole("button", { name: /Check entry/ }).click();
@@ -494,6 +639,7 @@ test("student simulation hides answer key and home resumes draft", async ({
   for (const group of await page.locator("fieldset").all())
     await group.getByRole("radio").first().check();
   await page.getByRole("button", { name: /Start the simulation/ }).click();
+  await revealFirstTutorialAudit(page);
   await expect(page.getByText(/Guided tutorial · Step 1/)).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Instructor mode/ }),
@@ -538,6 +684,7 @@ test("classroom validates audit payload and preserves commit-first setting", asy
     await request.post("/classroom", { data: { action: "join", ...seat } })
   ).json();
   expect(joined.commitFirst).toBe(true);
+  expect(joined.auditStartAfter).toBe(2);
   const scenario = makeCase(joined.seed);
   const audits = scenario.events
     .filter((e) => e.audit)
@@ -577,4 +724,63 @@ test("classroom validates audit payload and preserves commit-first setting", asy
       })
     ).status(),
   ).toBe(400);
+  const newAudits = audits.map((a) => ({
+    ...a,
+    auditVersion: 2,
+    trust: "medium",
+    evidenceId: "fact-0",
+    questionsAsked: ["support"],
+    decisionChangedAfterQuestion: false,
+    timeToDecision: 12,
+    linesMarked: a.decision === "accepted" ? [] : a.linesMarked,
+  }));
+  expect(
+    (
+      await request.post("/classroom", {
+        data: {
+          action: "submit",
+          ...seat,
+          record: { ...record, audits: newAudits },
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await request.post("/classroom", {
+        data: {
+          action: "submit",
+          ...seat,
+          record: {
+            ...record,
+            audits: [{ ...newAudits[0], evidenceId: "fabricated" }],
+          },
+        },
+      })
+    ).status(),
+  ).toBe(400);
+});
+
+test("instructor audit placement reaches the assigned case", async ({
+  request,
+}) => {
+  const room = await (
+    await request.post("/classroom", {
+      data: { action: "create", auditStartAfter: 0 },
+    })
+  ).json();
+  const joined = await (
+    await request.post("/classroom", {
+      data: { action: "join", code: room.code, token: randomUUID() },
+    })
+  ).json();
+  expect(joined.auditStartAfter).toBe(0);
+  expect(
+    makeCase(
+      joined.seed,
+      null,
+      "standard",
+      joined.auditStartAfter,
+    ).events.filter((e) => e.audit),
+  ).toHaveLength(4);
 });
