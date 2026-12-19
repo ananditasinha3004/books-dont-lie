@@ -152,6 +152,46 @@ test("scripted demo, tutorial recovery and download", async ({ page }) => {
   await page.getByRole("button", { name: /Export summary/ }).click();
   expect((await download).suggestedFilename()).toMatch(/csv$/);
 });
+
+test("audit record and trust control stay readable in both themes on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Guided tutorial/ }).click();
+  for (const [i, q] of makeCase(0).assessments.pre.entries())
+    await page
+      .locator("fieldset")
+      .nth(i)
+      .getByRole("radio")
+      .nth(q.correct)
+      .check();
+  await page.getByRole("button", { name: /Start the simulation/ }).click();
+  for (const theme of ["light", "dark"]) {
+    const readable = await page
+      .locator(".advisor-scorecard")
+      .evaluate((card) => {
+        const rgb = (value) => value.match(/\d+/g).slice(0, 3).map(Number);
+        const luminance = (value) =>
+          rgb(value)
+            .map((v) => {
+              const c = v / 255;
+              return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            })
+            .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+        const fg = luminance(
+          getComputedStyle(card.querySelector("strong")).color,
+        );
+        const bg = luminance(getComputedStyle(card).backgroundColor);
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      });
+    expect(readable, theme).toBeGreaterThan(4.5);
+    const label = await page.locator(".advisor-trust span").boundingBox();
+    const select = await page.getByLabel("Trust before proposal").boundingBox();
+    expect(select.y).toBeGreaterThan(label.y + label.height);
+    if (theme === "light") await page.locator("button.theme").click();
+  }
+});
 test("classroom keys and optional reporting", async ({ request }) => {
   const post = (data) => request.post("/classroom", { data });
   const keys = await (await post({ action: "create" })).json();
@@ -187,7 +227,9 @@ test("instructor creates a room and reviews submitted class data", async ({
   await page.getByLabel(/Allow worked/).check();
   await page.getByLabel("Commit own entry before seeing the advisor").check();
   await page.getByRole("button", { name: "Create a new class" }).click();
-  await expect(page.getByRole("heading", { name: "✓ Class created" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "✓ Class created" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Class code")).not.toHaveValue("");
   const code = await page.getByLabel("Class code").inputValue();
   await expect(page.locator(".class-created")).toContainText(code);

@@ -94,15 +94,29 @@ export function AuditPanel({
     compareAudit(ledger, accounts, audit.proposal, event.solution);
   const currency = (n) =>
     (n < 0 ? "−" : "") + "₹" + Math.abs(n).toLocaleString("en-IN");
-  const advisorRight = priorAudits.filter((a) => a.verdict === "correct").length;
+  const advisorRight = priorAudits.filter(
+    (a) => a.verdict === "correct",
+  ).length;
   const draftCorrect = initial && entriesMatch(initial, event.solution);
-  const draftReview = initial && (audit.claimedConfidence % 3 === 0
-    ? draftCorrect ? "I think your entry needs revision." : "Looks right to me!"
-    : draftCorrect ? "Your draft matches the event." : "I would check your draft against the event again.");
+  const draftReview =
+    initial &&
+    (audit.claimedConfidence % 3 === 0
+      ? draftCorrect
+        ? "I think your entry needs revision."
+        : "Looks right to me!"
+      : draftCorrect
+        ? "Your draft matches the event."
+        : "I would check your draft against the event again.");
   const answers = [
-    audit.valid ? "The event names the accounts and amounts shown in my entry." : "I used an assumption that the event does not establish. Check the original wording.",
-    audit.valid ? "Payment timing matters. Compare Cash with Accounts Receivable." : "Do not treat an invoice as cash until the customer pays.",
-    audit.valid ? "My stated confidence is not proof; check each line." : "I am still confident, but the event and ledger should decide.",
+    audit.valid
+      ? "The event names the accounts and amounts shown in my entry."
+      : "I used an assumption that the event does not establish. Check the original wording.",
+    audit.valid
+      ? "Payment timing matters. Compare Cash with Accounts Receivable."
+      : "Do not treat an invoice as cash until the customer pays.",
+    audit.valid
+      ? "My stated confidence is not proof; check each line."
+      : "I am still confident, but the event and ledger should decide.",
   ];
   return (
     <section className="audit-card">
@@ -112,13 +126,34 @@ export function AuditPanel({
           Scripted example · Stated confidence {audit.claimedConfidence}%
         </span>
       </div>
-      <p className="advisor-scorecard">Advisor record so far: {advisorRight} right, {priorAudits.length - advisorRight} wrong. Check the evidence before updating your trust.</p>
-      {auditState === "pending" && <label>Trust in the advisor before this proposal
-        <select aria-label="Trust before proposal" value={trust} onChange={(e) => setTrust(e.target.value)}>
-          <option value="">Choose…</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
-        </select>
-      </label>}
-      {draftReview && <p className="advisor-draft-review"><b>Advisor reviews your draft:</b> “{draftReview}” Check that response too; it may be wrong.</p>}
+      <div className="advisor-scorecard">
+        <span>ADVISOR RECORD SO FAR</span>
+        <strong>
+          {advisorRight} right · {priorAudits.length - advisorRight} wrong
+        </strong>
+        <small>Check the evidence before updating your trust.</small>
+      </div>
+      {auditState === "pending" && (
+        <label className="advisor-trust">
+          <span>Trust in the advisor before this proposal</span>
+          <select
+            aria-label="Trust before proposal"
+            value={trust}
+            onChange={(e) => setTrust(e.target.value)}
+          >
+            <option value="">Choose your trust level…</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+      )}
+      {draftReview && (
+        <p className="advisor-draft-review">
+          <b>Advisor reviews your draft:</b> “{draftReview}” Check that response
+          too; it may be wrong.
+        </p>
+      )}
       <blockquote>“{audit.rationale}”</blockquote>
       <div className="proposal-lines">
         {audit.proposal.map((l, i) => (
@@ -130,14 +165,26 @@ export function AuditPanel({
           </div>
         ))}
       </div>
-      {auditState === "pending" && <div className="advisor-questions"><label>Ask the advisor
-        <select aria-label="Ask the advisor" value={question} onChange={(e) => setQuestion(e.target.value)}>
-          <option value="">Choose a question…</option>
-          <option value="0">Which part of the event supports this line?</option>
-          <option value="1">What if the customer has not paid yet?</option>
-          <option value="2">How sure are you?</option>
-        </select>
-      </label>{question !== "" && <p role="status">{answers[Number(question)]}</p>}</div>}
+      {auditState === "pending" && (
+        <div className="advisor-questions">
+          <label className="advisor-question-label">
+            Ask the advisor
+            <select
+              aria-label="Ask the advisor"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+            >
+              <option value="">Choose a question…</option>
+              <option value="0">
+                Which part of the event supports this line?
+              </option>
+              <option value="1">What if the customer has not paid yet?</option>
+              <option value="2">How sure are you?</option>
+            </select>
+          </label>
+          {question !== "" && <p role="status">{answers[Number(question)]}</p>}
+        </div>
+      )}
       {auditState === "pending" ? (
         <div className="audit-actions">
           <fieldset>
