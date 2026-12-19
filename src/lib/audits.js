@@ -31,6 +31,7 @@ export function compareAudit(ledger, accounts, proposal, solution) {
 export function auditBank({
   events,
   chart,
+  owner,
   sale,
   dep,
   machine,
@@ -109,7 +110,7 @@ export function auditBank({
       "I have charged twelve months of equipment use together to finish the period’s accounting now.",
       "This event asks for one month of use. Charging twelve months now overstates expense and understates profit and equipment value.",
     ),
-    ...[cost, rent, collection].map((e) =>
+    ...[owner, cost, rent, collection].map((e) =>
       make(
         e,
         null,
@@ -131,17 +132,25 @@ function confidenceFor(seed, slot) {
 export function assignAudits(context) {
   const bank = auditBank(context);
   const { seed } = context;
-  let flaw = seed % 5;
-  let correct = Math.floor(seed / 5) % 3;
-  if (seed >= 1000000) {
-    // A class-specific offset and a step coprime to five give each group
-    // of five consecutive seats every error exactly once.
-    const room = Math.floor(seed / 1000);
-    const seat = seed % 1000;
-    flaw = (room + seat * (1 + (Math.floor(room / 5) % 4))) % 5;
-    correct = (room + seat) % 3;
+  // Rotate the whole bank, then take distinct events. Adjacent seats see
+  // different mixes and positions, with no one-for-one verdict clue.
+  const ranked = bank.map((item, i) => ({
+    item,
+    rank: confidenceFor(seed ^ (i * 2654435761), item.audit.slot),
+    tie: (i + seed) % bank.length,
+  })).sort((a, b) => a.rank - b.rank || a.tie - b.tie);
+  const flawedTarget = seed % 2 ? 3 : 2;
+  const selected = [];
+  const used = new Set();
+  for (const verdict of ["flawed", "correct"]) {
+    const target = verdict === "flawed" ? flawedTarget : 4 - flawedTarget;
+    for (const { item } of ranked) {
+      if (selected.filter((x) => x.audit.verdict === verdict).length >= target) break;
+      if (item.audit.verdict !== verdict || used.has(item.event.id)) continue;
+      selected.push(item);
+      used.add(item.event.id);
+    }
   }
-  const selected = [bank[flaw], bank[5 + correct]];
   for (const { event, audit } of selected) {
     audit.claimedConfidence = confidenceFor(context.seed, audit.slot);
     let ledger = {};
@@ -173,6 +182,7 @@ export function auditRecord(audit, decision, evidence = {}) {
     reason: evidence.category || "",
     learnerConfidence: evidence.confidence || "",
     claimedConfidence: audit.claimedConfidence,
+    trust: evidence.trust || "",
     reasonCorrect:
       audit.verdict === "flawed"
         ? evidence.category === reasonFor[audit.errorType]
@@ -222,7 +232,7 @@ export function auditSummary(audits) {
   return counts;
 }
 export function validateAuditRecords(records, events, seed) {
-  if (!Array.isArray(records) || records.length > 2)
+  if (!Array.isArray(records) || records.length > 4)
     throw Error("Invalid audits");
   const seen = new Set();
   return records.map((r) => {
@@ -234,6 +244,7 @@ export function validateAuditRecords(records, events, seed) {
       seen.has(r.id) ||
       !["accepted", "rejected"].includes(r.decision) ||
       !["low", "medium", "high"].includes(r.learnerConfidence) ||
+      (r.trust && !["low", "medium", "high"].includes(r.trust)) ||
       !["none", ...Object.keys(reasons)].includes(r.reason) ||
       !Array.isArray(r.linesMarked) ||
       new Set(r.linesMarked).size !== r.linesMarked.length ||
@@ -254,6 +265,7 @@ export function validateAuditRecords(records, events, seed) {
         lines: r.linesMarked,
         category: r.reason,
         confidence: r.learnerConfidence,
+        trust: r.trust,
       },
     );
   });

@@ -112,7 +112,7 @@ export default function App() {
 function Session({ lang }) {
   const [saved, setSaved] = useState(() => {
     try {
-      const data = JSON.parse(localStorage.getItem("active-v6"));
+      const data = JSON.parse(localStorage.getItem("active-v7"));
       return data?.version === version &&
         data.config &&
         data.ledger &&
@@ -208,11 +208,11 @@ function Session({ lang }) {
     if (phase === "welcome") return;
     try {
       if (phase === "completion") {
-        localStorage.removeItem("active-v6");
+        localStorage.removeItem("active-v7");
         return;
       }
       localStorage.setItem(
-        "active-v6",
+        "active-v7",
         JSON.stringify({
           version,
           config,
@@ -290,7 +290,7 @@ function Session({ lang }) {
 
   function goHome() {
     try {
-      setSaved(JSON.parse(localStorage.getItem("active-v6")));
+      setSaved(JSON.parse(localStorage.getItem("active-v7")));
     } catch {
       setSaved(null);
     }
@@ -385,13 +385,16 @@ function Session({ lang }) {
       .join("; ");
     if (
       lines.length === event.solution.length &&
-      entriesMatch(lines, event.solution)
+      (entriesMatch(lines, event.solution) ||
+        (event.audit && auditState === "accepted" && entriesMatch(lines, event.audit.proposal)))
     ) {
       remember(ledger);
-      setLedger(applyEntry(ledger, event.solution));
+      const postedEntry = event.audit && auditState === "accepted" && !event.audit.valid && entriesMatch(lines, event.audit.proposal)
+        ? event.audit.proposal : event.solution;
+      setLedger(applyEntry(ledger, postedEntry));
       setResult({
         correct: true,
-        message: event.takeaway + " " + predictionFeedback,
+        message: (postedEntry === event.solution ? event.takeaway : "You accepted flawed advice, so its entry is now in your books. The difference will appear at reconciliation. ") + " " + predictionFeedback,
       });
       setEventLog((log) => [
         ...log.filter((item) => item.eventId !== event.id),
@@ -404,6 +407,7 @@ function Session({ lang }) {
           prediction,
           effects,
           auditEvidence,
+          postedProposal: postedEntry === event.audit?.proposal,
           audit: auditRecord(event.audit, auditState, auditEvidence || {}),
           auditDecision: event.audit ? auditState : null,
           auditCorrect: event.audit
@@ -747,6 +751,8 @@ function Session({ lang }) {
                   selected={decisionChoice}
                   onSelect={selectDecision}
                   scenario={scenario}
+                      statements={statements}
+                      eventLog={eventLog}
                 />
               ) : (
                 <>
@@ -762,6 +768,7 @@ function Session({ lang }) {
                       accounts={accounts}
                       commitFirst={config.commitFirst}
                       lines={lines}
+                      priorAudits={eventLog.map((x) => x.audit).filter(Boolean)}
                     >
                       <JournalBuilder
                         accounts={accounts}

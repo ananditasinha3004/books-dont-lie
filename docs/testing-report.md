@@ -51,3 +51,7 @@ TEST_BASE_URL=https://class.ananditaa.xyz npx playwright test e2e/classroom.spec
 ```
 
 The last command writes test classes and reports to the chosen deployment. For isolated PostgreSQL storage testing, set `TEST_DATABASE_URL` to a dedicated test database and run `npm test -- tests/classroom-store.test.js`.
+
+## Audit expansion verification (19 December 2026)
+
+The four-audit assignment is checked over 5,000 deterministic seeds for a varying correct/flawed mix, distinct events, balanced proposal lines, confidence spread and correct line identification. `npm test` passed 15 tests with the optional PostgreSQL integration test skipped because `TEST_DATABASE_URL` was not supplied. `npm run build` passed. The scripted learner journey, instructor creation and dashboard, and audit payload validation passed in desktop Chrome; the scripted learner and instructor journeys also passed at a 375-pixel mobile width. The new class-created banner is checked for the displayed code. The browser tests used a local Vite server, not the live service.

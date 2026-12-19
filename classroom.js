@@ -156,10 +156,10 @@ export async function classroom(req, res, next) {
         : [];
       const summary = {
         audits: auditRecords,
-        auditsReviewed: Math.min(audits.length, 2),
+        auditsReviewed: Math.min(audits.length, 4),
         auditsRejected: Math.min(
           audits.filter((e) => e.auditDecision === "rejected").length,
-          2,
+          4,
         ),
         seat,
         preScore,

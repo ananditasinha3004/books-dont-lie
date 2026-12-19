@@ -287,18 +287,32 @@ export function JournalBuilder({
   );
 }
 
-export function DecisionCard({ event, selected, onSelect, scenario }) {
+export function DecisionCard({ event, selected, onSelect, scenario, statements, eventLog = [] }) {
+  const [trace, setTrace] = useState("");
   const choice = event.choices.find((item) => item.id === selected);
   const outcomes = event.choices.map((c) =>
     balances(scenario.events, scenario.accounts, c.id),
   );
+  const bankCash = outcomes[0][6].values.Cash;
+  const booksCash = statements.values.Cash;
+  const difference = booksCash - bankCash;
+  const cashEffect = (lines) => lines.filter((line) => line.account === "Cash").reduce((sum, line) => sum + (line.side === "debit" ? line.amount : -line.amount), 0);
+  const cashCauses = scenario.events.filter((entry) => entry.audit && eventLog.some((log) => log.eventId === entry.id && log.postedProposal) && cashEffect(entry.audit.proposal) !== cashEffect(entry.solution)).map((entry) => entry.id);
   return (
     <div className="decision-wrap">
+      <div className="reconciliation">
+        <h3>Month-end bank reconciliation</h3>
+        <p>Bank statement cash: {money(bankCash)} · Your books: {money(booksCash)} · Difference: {money(difference)}</p>
+        {difference !== 0 ? <><p>Trace the difference to an accepted advisor entry. Which event claimed cash moved when it did not, or missed a real payment?</p>
+          <label>Entry to investigate <select aria-label="Trace cash difference" value={trace} onChange={(e) => setTrace(e.target.value)}><option value="">Choose an event…</option>{scenario.events.slice(0,7).filter((entry)=>entry.solution).map((entry)=><option value={entry.id} key={entry.id}>{entry.title}</option>)}</select></label>
+          {trace && <p role="status">{cashCauses.includes(trace) ? "Yes. Compare that accepted entry with the bank movement in the event." : "That entry does not explain the cash difference. Check another accepted proposal."}</p>}
+        </> : <p>Cash agrees. Still check whether profit or other balances were distorted by accepted advice.</p>}
+      </div>
       <div className="obligation-strip">
         {event.obligations.map((item) => (
           <div key={item.label}>
             <small>{item.label}</small>
-            <strong>{money(item.amount)}</strong>
+            <strong>{money(item.label === "Cash available" ? booksCash : item.label === "Immediate shortfall" ? item.amount - difference : item.amount)}</strong>
           </div>
         ))}
       </div>
@@ -556,6 +570,7 @@ export function StatementPanel({
           </strong>
         </div>
       </div>
+      <p className="cash-profit-lesson">Profit is earned revenue minus expenses. Cash is money available to pay bills. An unpaid sale can raise profit while cash stays the same.</p>
     </aside>
   );
 }
