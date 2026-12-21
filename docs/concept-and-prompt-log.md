@@ -6,6 +6,6 @@ The case generator builds seven three-way transaction templates (owner and loan 
 
 ## Prompt and verification record
 
-The original submission includes a `Prompt-log.docx`. Its exact model prompts and responses are not available as structured source in this repository, so this note does not claim specific model output or invent an audit trail. The current templates and flawed advice are maintained in `src/lib/cases.js`. Their validity is checked mechanically with `entriesMatch`, balance and solvability assertions in `tests/cases.test.js`, including all 2,187 combinations across five seeds. Editorial review is still needed before claiming empirical equivalence among cases or learning impact.
+The [final concept note](concept-note.pdf) describes the AI development tools, their roles and human review. Codex identifiers and roles were checked against local project session records; Claude discussion use is creator-reported. The separate submission prompt-log files are retained locally. No controlled external LLM error trial has been performed, and learning impact and case equivalence have not been established.
 
 For future model assisted revisions, record the date, model, full prompt, generated text, human edits, and the seed or template IDs tested here. A useful prompt asks for a plausible but flawed entry in one named error category, with an explanation that sounds confident without adding unsupported transaction facts. Independently verify the resulting proposal against the accounting solution; do not treat the model's explanation as the answer key.
