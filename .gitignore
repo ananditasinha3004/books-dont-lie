@@ -9,11 +9,6 @@ playwright-report/
 submission/
 
 
-# Submission working copies retained locally
-/docs/concept-note.md
-/docs/concept-note.docx
-/docs/teaching-note.md
-/docs/teaching-note.docx
-/docs/teaching-note.pdf
-/docs/Prompt-log.md
-/docs/Prompt-log.docx
+# Documentation working copies retained locally
+/docs/*
+!/docs/concept-note.pdf
