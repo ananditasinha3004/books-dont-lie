@@ -19,7 +19,7 @@ Progress in an unfinished case, including the current audit step, is saved in th
 
 Instructors select **Create or manage a class**, set the difficulty and audit placement, and share the class code. Learners join anonymously and receive distinct, reproducible seats. Instructors can optionally require a learner’s own entry before showing advice, control access to worked entries, review aggregate audit outcomes and confidence patterns, use projector mode, and export results as CSV. Learners choose whether to share their report with the instructor.
 
-See the [instructor guide](docs/teaching-note.md) for classroom steps and discussion prompts.
+See the [instructor guide](docs/development.md#run-a-class) for classroom steps and discussion prompts.
 
 ## Run locally
 
