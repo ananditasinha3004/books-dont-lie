@@ -12,3 +12,4 @@ submission/
 # Documentation working copies retained locally
 /docs/*
 !/docs/concept-note.pdf
+!/docs/Prompt-log.docx

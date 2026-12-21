@@ -38,6 +38,8 @@ npx playwright test --project=desktop --project=mobile
 
 The browser suite covers the full learner journey, classroom and instructor workflows, audit recovery, journal validation, and concurrent joins. Chrome is required for these two Playwright projects.
 
-## Concept note
+## Submission documents
 
 [Read the final concept note (PDF)](docs/concept-note.pdf)
+
+[Download the final prompt log (Word)](docs/Prompt-log.docx)
