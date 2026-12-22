@@ -37,8 +37,12 @@ const server = createServer(async (req, res) => {
     res.end();
   }
 });
-server.requestTimeout = 30000;
-server.headersTimeout = 15000;
+// Keep upstream connections available long enough for Render's proxy to reuse
+// them. Node's short default can cause intermittent 502s without app errors.
+// https://render.com/tutorials/when-deploys-go-wrong/runtime-errors
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 120000;
+server.requestTimeout = 120000;
 server.listen(port, process.env.HOST || "0.0.0.0", () => {
   console.log(`App listening on port ${server.address().port}`);
 });
