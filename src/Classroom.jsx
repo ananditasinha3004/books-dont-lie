@@ -1,7 +1,33 @@
 import { AuditResults } from "./AuditResults";
 import { useState, useEffect } from "react";
 import { seedFor, makeCase, balances, money } from "./lib/cases";
+// Retry only the read-only probe. Replaying a classroom POST could create
+// two rooms if the response was lost after the first write.
+let readiness;
+async function waitForClassroom() {
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch("/healthz", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.ok && (await response.text()).trim() === "ok") return;
+    } catch {
+      // The server may still be starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  }
+  throw Error("The classroom server is taking longer than usual. Please try again.");
+}
+
 export async function request(payload) {
+  if (import.meta.env.VITE_CLASSROOM_WARMUP === "true") {
+    readiness ??= waitForClassroom().finally(() => {
+      readiness = undefined;
+    });
+    await readiness;
+  }
   let r;
   try {
     r = await fetch("/classroom", {
@@ -16,7 +42,7 @@ export async function request(payload) {
   }
   if (!r.headers.get("content-type")?.includes("application/json"))
     throw Error(
-      "This copy of the app has no classroom server. Use the shared classroom URL, not a standalone file or static site.",
+      "The classroom server is unavailable. Please try again shortly.",
     );
   const data = await r.json();
   if (!r.ok) throw Error(data.error || "Classroom request failed.");
